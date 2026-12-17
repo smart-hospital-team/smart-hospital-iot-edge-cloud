@@ -1,0 +1,8 @@
+# Données originales : ne pas versionner pour le moment
+data/raw/bidmc/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
