@@ -1,0 +1,4 @@
+# Dépendances de développement et de test uniquement (D63, D64)
+-r requirements.txt
+# Validation des messages avec le véritable JSON Schema Draft 2020-12, dans les tests seulement
+jsonschema>=4.23,<5

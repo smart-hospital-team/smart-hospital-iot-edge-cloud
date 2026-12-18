@@ -1,0 +1,42 @@
+# Broker MQTT Mosquitto : DÉVELOPPEMENT LOCAL uniquement (J2.3, D73). Voir docs/mosquitto.md.
+#
+#   Démarrage : docker compose up -d --wait     (attend l'état « healthy »)
+#   État      : docker compose ps
+#   Logs      : docker compose logs -f mosquitto
+#   Arrêt     : docker compose down             (le volume est conservé ; -v le supprime)
+#
+# Sécurité : le port 1883 n'est publié que sur 127.0.0.1. L'accès anonyme
+# (infra/mosquitto/mosquitto.conf) n'est acceptable qu'avec cette liaison locale :
+# ne jamais publier ce port sur 0.0.0.0 ni sur une autre interface.
+
+# Nom de projet explicite, indépendant du nom du dossier : conteneur, réseau et volume
+# portent toujours le préfixe smart-hospital-dev.
+name: smart-hospital-dev
+
+services:
+  mosquitto:
+    # Image officielle docker.io/library/eclipse-mosquitto, version 2.0.23, figée par le digest de
+    # son index multi-architecture (relevé le 2026-12-17). Avec un digest, Docker ignore l'étiquette :
+    # elle n'est conservée que pour la lisibilité. Mise à jour : docs/mosquitto.md, § 2.
+    image: eclipse-mosquitto:2.0.23@sha256:6a332cc7a8dbe011cbc076180cbb76b37c6f0f55809682ea08e7980ef0112ad9
+    ports:
+      - "127.0.0.1:1883:1883"
+    volumes:
+      - ./infra/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mosquitto-data:/mosquitto/data
+    # L'image déclare VOLUME /mosquitto/log : sans ce tmpfs, chaque conteneur créerait un volume
+    # anonyme inutilisé (les logs vont sur stdout), laissé orphelin après « docker compose down ».
+    tmpfs:
+      - /mosquitto/log
+    healthcheck:
+      # Vérifie que le broker accepte une connexion MQTT et distribue un message :
+      # abonnement à un topic $SYS retenu, attente d'un message au plus 3 s.
+      test: ["CMD", "mosquitto_sub", "-h", "127.0.0.1", "-p", "1883", "-t", "$$SYS/broker/version", "-C", "1", "-W", "3"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+      start_interval: 1s
+
+volumes:
+  mosquitto-data:

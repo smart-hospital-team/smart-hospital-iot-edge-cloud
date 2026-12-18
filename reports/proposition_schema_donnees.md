@@ -2,9 +2,15 @@
 
 **Projet** : Plateforme intelligente de surveillance des patients
 **Périmètre** : acquisition IoT et Edge Computing
-**Date** : 2026-12-16
-**Statut** : **proposition à valider**. Aucun code ni aucune donnée préparée n'a été produit
+**Date** : 2026-12-16 (proposition initiale) ; **mis à jour le 2026-12-17** (statut et avertissements uniquement)
+**Statut** : **document historique**. Les propositions ont été tranchées dans [`docs/DECISION_LOG.md`](../docs/DECISION_LOG.md), qui fait foi
 **Document lié** : [audit_sources.md](audit_sources.md)
+
+> ⚠️ **Avertissement (2026-12-17).** Ce document est conservé **tel qu'il a été rédigé le 2026-12-16**, pour l'historique. Plusieurs de ses propositions ne sont **plus valables** :
+> - **La section 2** (message canonique, dictionnaire, JSON Schema, transport) est **remplacée** par [`docs/contrat_json_v1.md`](../docs/contrat_json_v1.md) et [`schemas/vital_signs_v1.schema.json`](../schemas/vital_signs_v1.schema.json) (D41 à D58, audit [`audit_contrat_json_v1.md`](audit_contrat_json_v1.md)).
+> - **Les sections 3 et 6** (référentiel patients préparé, `data/prepared/`) ne sont **pas retenues** à ce stade (journal, F1 et F2).
+> - **La section 5.3** (dates `valid_from` et `valid_to` dans les affectations) n'est **pas retenue** (journal, F4). Les référentiels réellement produits sont décrits dans [`data/reference/synthetic/README.md`](../data/reference/synthetic/README.md).
+> - **La section 7** (décisions D-S1 à D-S9) est tranchée dans le journal. **D-S4** (rejeu en boucle) est **remplacée** par D35 (un seul passage) et D44 (`replay.loop` supprimé).
 
 ---
 
@@ -27,6 +33,16 @@
 ---
 
 ## 2. Message canonique de télémétrie (Simulateur → MQTT)
+
+> ⛔ **SECTION REMPLACÉE le 2026-12-17 par [`docs/contrat_json_v1.md`](../docs/contrat_json_v1.md).** Le contenu ci-dessous n'est conservé que pour l'historique et **ne doit pas servir à l'implémentation**. Principaux écarts :
+> - `replay.loop` est supprimé ;
+> - `run_id` passe à la racine, en UUID v4 ;
+> - `message_id` devient un UUID v5 déterministe ;
+> - `event_time = replay_start + sample_index s` ;
+> - les mesures n'ont plus de bornes ;
+> - des expressions régulières sont ajoutées ;
+> - `$id` devient absolu ;
+> - `schema_version` est fixé à `1.0.0`.
 
 **Granularité retenue** : **un message par patient et par seconde**, contenant les 4 paramètres. C'est la structure même de `Numerics.csv`. Le débit total est de 53 msg/s, d'environ 500 octets chacun, soit environ 26 Ko/s.
 
