@@ -3,7 +3,9 @@
 **Projet** : Plateforme intelligente de surveillance des patients
 **Périmètre** : acquisition IoT et Edge Computing (Simulateur → Mosquitto → Edge → Kafka)
 **Date de l'audit** : 2026-12-16
-**Statut** : constats établis, **décisions en attente de validation** (section 10)
+**Statut** : constats établis ; les décisions de la section 10 sont **tranchées** dans [`docs/DECISION_LOG.md`](../docs/DECISION_LOG.md) (mise à jour du statut : 2026-12-17)
+
+> ℹ️ **Mise à jour (2026-12-17).** Les constats de cet audit restent valables. Les décisions D1 à D9 de la section 10 sont reprises dans le journal (D10 à D21, D40), La décision D6 (profils démographiques identiques, aucune fusion) y est reprise sous **D59**, validée le 2026-12-17. La préparation proposée en section 9 (T1 à T5 : `data/prepared/`) n'est **pas retenue** : le simulateur lit directement `Numerics.csv` (D05, D06). Le format des messages est fixé par [`docs/contrat_json_v1.md`](../docs/contrat_json_v1.md).
 
 > Cet audit est en **lecture seule**. Aucun fichier source n'a été modifié, déplacé ou supprimé, et aucune donnée préparée n'a été créée.
 > `Signals.parquet` est présent dans `data/raw/bidmc/` mais **hors périmètre** : il n'a pas été ouvert.

@@ -1,0 +1,2 @@
+# Dépendances d'exécution du simulateur IoT (D63)
+paho-mqtt>=2.1,<3

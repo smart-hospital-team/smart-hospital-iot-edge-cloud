@@ -1,6 +1,9 @@
 # Données originales : ne pas versionner pour le moment
 data/raw/bidmc/
 
+# Sorties d'exécution du simulateur : manifestes et JSONL (D62)
+runs/
+
 # Python
 __pycache__/
 *.py[cod]
