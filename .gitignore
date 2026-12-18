@@ -1,11 +1,41 @@
-# Données originales : ne pas versionner pour le moment
-data/raw/bidmc/
+# Données originales : ne pas versionner pour le moment (tout data/raw/, quelle que soit la source)
+data/raw/
 
 # Sorties d'exécution du simulateur : manifestes et JSONL (D62)
 runs/
 
-# Python
-__pycache__/
-*.py[cod]
+# Secrets et configuration locale : jamais versionnés.
+# Les modèles sans secret (.env.example, .env.sample, .env.template) restent versionnables.
+.env
+.env.*
+*.env
+!.env.example
+!.env.sample
+!.env.template
+
+# Python : environnements virtuels
 .venv/
 venv/
+
+# Python : caches et artefacts générés
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+*.egg-info/
+
+# Éditeurs et IDE
+.vscode/
+.idea/
+
+# Fichiers temporaires et fichiers système
+*.tmp
+*.swp
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
