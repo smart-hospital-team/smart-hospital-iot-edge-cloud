@@ -47,13 +47,16 @@ class ReplayTest(unittest.TestCase):
         for topic, payload, _, _ in pub.messages:
             msg = json.loads(payload)
             self.assertEqual(list(validator.iter_errors(msg)), [])
-            self.assertTrue(topic.startswith("smart-hospital/v1/devices/"))
-            self.assertEqual(topic, f"smart-hospital/v1/devices/{msg['device_id']}/vitals")
+            self.assertTrue(topic.startswith("smart-hospital/v2/devices/"))                 # D92
+            self.assertEqual(topic, f"smart-hospital/v2/devices/{msg['device_id']}/vitals")
             self.assertEqual(self.assign[msg["patient_id"]].device_id, msg["device_id"])
             self.assertEqual(msg["sequence"], msg["source"]["sample_index"])          # D49
+            self.assertEqual(msg["simulation"]["tick"], msg["sequence"])              # D91 : passage unique
             self.assertEqual(parse_utc_ms(msg["event_time"]),
                              replay_start + timedelta(seconds=msg["sequence"]))     # D46
-            self.assertEqual(msg["replay"]["speed"], 1.0)
+            self.assertEqual(parse_utc_ms(msg["event_time"]),
+                             replay_start + timedelta(seconds=msg["simulation"]["tick"]))  # D77, D91
+            self.assertEqual(msg["simulation"]["speed"], 1.0)                         # D90 : ex-replay.speed
             seqs[msg["device_id"]].append(msg["sequence"])
             by_tick[msg["sequence"]].add(msg["event_time"])
         self.assertTrue(all(s == list(range(481)) for s in seqs.values()))           # D48
@@ -122,12 +125,14 @@ class ReplayTest(unittest.TestCase):
         runner, pub, clock = self.make(speed=10.0, max_ticks=3)
         manifest = runner.run()
         self.assertEqual(len(pub.messages), 159)
-        self.assertTrue(all(t.startswith("smart-hospital-test/v1/devices/") for t, *_ in pub.messages))
+        self.assertTrue(all(t.startswith("smart-hospital-test/v2/devices/") for t, *_ in pub.messages))  # D92
         self.assertFalse(any(t.startswith("smart-hospital/") for t, *_ in pub.messages))
         self.assertEqual([round(s, 9) for s in clock.sleeps], [0.1, 0.1])  # échéances t0 + k / speed
         times = sorted({parse_utc_ms(json.loads(p)["event_time"]) for _, p, *_ in pub.messages})
         self.assertEqual([b - a for a, b in zip(times, times[1:])], [timedelta(seconds=1)] * 2)
-        self.assertTrue(all(json.loads(p)["replay"]["speed"] == 10.0 for _, p, *_ in pub.messages))
+        self.assertTrue(all(json.loads(p)["simulation"]["speed"] == 10.0 for _, p, *_ in pub.messages))  # D90
+        ticks = [json.loads(p)["simulation"]["tick"] for _, p, *_ in pub.messages]
+        self.assertEqual(sorted(set(ticks)), [0, 1, 2])          # un tick = une seconde simulée, à toute vitesse
         self.assertEqual(manifest.to_dict()["isolation"], {"test_mode": True, "topic_root": "smart-hospital-test"})
 
     def test_isolation_cannot_be_bypassed(self):

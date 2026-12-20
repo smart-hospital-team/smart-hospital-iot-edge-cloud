@@ -1,5 +1,7 @@
 # Contrat JSON V1 : messages IoT de signes vitaux
 
+> **Contrat archivé (2026-12-20, D89).** Le simulateur n'émet plus ce contrat V1 (`1.0.0`) : il produit le contrat **2.0.0** ([`contrat_json_v2.md`](contrat_json_v2.md), [`schemas/vital_signs_v2.schema.json`](../schemas/vital_signs_v2.schema.json)). Ce document et son schéma sont conservés sans autre modification, comme référence historique et comme base des empreintes de non-régression (D83, D95). Les mentions « contrat de référence » ou « fait foi » ci-dessous ne valent que pour la version 1.0.0.
+
 | | |
 |---|---|
 | **Version du contrat** | `1.0.0` |

@@ -1,4 +1,4 @@
-"""Construction des messages : contrat V1, schéma officiel (jsonschema Draft 2020-12), fidélité à la source."""
+"""Construction des messages : contrat 2.0.0 (D89 à D91), schéma officiel (jsonschema Draft 2020-12), fidélité à la source."""
 from __future__ import annotations
 
 import json
@@ -56,13 +56,14 @@ class ContractPrimitivesTest(unittest.TestCase):
                          timedelta(seconds=63))
 
     def test_topics_isolation(self):
-        self.assertEqual(topic_for("MON-001", test_mode=False), "smart-hospital/v1/devices/MON-001/vitals")
-        self.assertEqual(topic_for("MON-001", test_mode=True), "smart-hospital-test/v1/devices/MON-001/vitals")
+        # D92 : segment de version v2 (le V1 publiait sous .../v1/...).
+        self.assertEqual(topic_for("MON-001", test_mode=False), "smart-hospital/v2/devices/MON-001/vitals")
+        self.assertEqual(topic_for("MON-001", test_mode=True), "smart-hospital-test/v2/devices/MON-001/vitals")
         self.assertFalse(topic_for("MON-001", test_mode=True).startswith("smart-hospital/"))
 
     def test_serialize_refuses_nan(self):
         with self.assertRaises(ValueError):
-            serialize({"replay": {"speed": float("nan")}})
+            serialize({"simulation": {"speed": float("nan")}})   # replay.speed est devenu simulation.speed (D90)
 
 
 @unittest.skipUnless(support.RAW_AVAILABLE, support.SKIP_RAW)
@@ -78,14 +79,20 @@ class MessagesTest(unittest.TestCase):
         return [e.message for e in self.validator.iter_errors(instance)]
 
     def test_contract_examples_reproduced_byte_for_byte(self):
+        # Contrat 2.0.0 : 7 exemples (§ 9), dont 5 Replay, reconstruits ici à l'octet près, et 2
+        # Synthetic, sans constructeur avant J2.4.3 (vérifiés par test_contract_v2).
         examples = support.contract_examples()
-        self.assertEqual(len(examples), 3)
+        self.assertEqual(len(examples), 7)
+        replay = [ex for ex in examples if ex["source"]["kind"] == "replay"]
+        self.assertEqual(len(replay), 5)
         for ex in examples:
-            with self.subTest(patient=ex["patient_id"]):
+            with self.subTest(patient=ex["patient_id"], tick=ex["simulation"]["tick"]):
                 self.assertEqual(self.errors(ex), [])
+        for ex in replay:
+            with self.subTest(patient=ex["patient_id"], tick=ex["simulation"]["tick"]):
                 sample = self.rec[ex["patient_id"]][ex["source"]["sample_index"]]
-                ctx = RunContext(ex["run_id"], support.EXAMPLE_REPLAY_START, ex["replay"]["speed"])
-                built = build_message(ctx, ex["device_id"], sample, ex["sequence"],
+                ctx = RunContext(ex["run_id"], support.EXAMPLE_REPLAY_START, ex["simulation"]["speed"])
+                built = build_message(ctx, ex["device_id"], sample, ex["sequence"], tick=ex["simulation"]["tick"],
                                       sent_time=parse_utc_ms(ex["sent_time"]))
                 self.assertEqual(serialize(built), support.compact(ex))
 
@@ -96,7 +103,8 @@ class MessagesTest(unittest.TestCase):
             device_id = self.assign[pid].device_id
             for sample in samples:
                 sent = event_time(self.ctx.replay_start, sample.sample_index) + timedelta(milliseconds=4)
-                payload = serialize(build_message(self.ctx, device_id, sample, sample.sample_index, sent))
+                payload = serialize(build_message(self.ctx, device_id, sample, sample.sample_index,
+                                                  tick=sample.sample_index, sent_time=sent))   # passage unique
                 msg = json.loads(payload)
                 self.assertEqual(self.errors(msg), [], (pid, sample.sample_index))
                 vitals_segment = payload.split(b'"vitals":{', 1)[1].split(b"}", 1)[0]
@@ -107,16 +115,18 @@ class MessagesTest(unittest.TestCase):
                 expected = [None if v == "" else int(float(v)) for v in r_vitals]
                 self.assertEqual([msg["vitals"][k] for k in VITAL_KEYS], expected)
                 self.assertEqual(msg["sequence"], msg["source"]["sample_index"])
+                self.assertEqual(msg["simulation"]["tick"], msg["source"]["sample_index"])      # D91, passage unique
+                self.assertEqual(msg["source"]["kind"], "replay")                               # D90
                 self.assertEqual(parse_utc_ms(msg["event_time"]),
-                                 self.ctx.replay_start + timedelta(seconds=msg["source"]["sample_index"]))
+                                 self.ctx.replay_start + timedelta(seconds=msg["simulation"]["tick"]))
                 ids.add(msg["message_id"])
                 count += 1
         self.assertEqual(count, 25_493)
         self.assertEqual(len(ids), 25_493)
 
     def test_official_validator_rejects_contract_violations(self):
-        base = json.loads(serialize(build_message(self.ctx, "MON-023", self.rec["Patient_23"][0], 0,
-                                                  support.EXAMPLE_REPLAY_START)))
+        base = json.loads(serialize(build_message(self.ctx, "MON-023", self.rec["Patient_23"][0], 0, tick=0,
+                                                  sent_time=support.EXAMPLE_REPLAY_START)))
 
         def mutated(path: str, value):
             msg = json.loads(json.dumps(base))
@@ -132,14 +142,17 @@ class MessagesTest(unittest.TestCase):
 
         self.assertEqual(self.errors(base), [])
         accepted = [("source.time_s", -1), ("vitals.resp_rpm", 0), ("vitals.hr_bpm", None),
-                    ("vitals.spo2_pct", 101), ("source.sample_index", 10_000)]
+                    ("vitals.spo2_pct", 101), ("source.sample_index", 10_000), ("simulation.tick", 10_000)]
         for path, value in accepted:
             with self.subTest(accepted=path):
                 self.assertEqual(self.errors(mutated(path, value)), [])
         rejected = [("vitals.spo2_pct", KeyError), ("patient_id", KeyError), ("run_id", KeyError),
-                    ("replay.loop", 0), ("replay.run_id", support.EXAMPLE_RUN_ID), ("age", 88),
-                    ("schema_version", "1.0.1"), ("vitals.hr_bpm", "94"), ("vitals.hr_bpm", 94.5),
-                    ("vitals.hr_bpm", True), ("sequence", -1), ("replay.speed", 0),
+                    # D90 : l'ancien bloc replay est refusé ; ses mutations portent désormais sur simulation.
+                    ("replay", {"speed": 1.0}), ("simulation.loop", 0), ("simulation.run_id", support.EXAMPLE_RUN_ID),
+                    ("age", 88), ("schema_version", "1.0.1"), ("schema_version", "1.0.0"), ("vitals.hr_bpm", "94"),
+                    ("vitals.hr_bpm", 94.5), ("vitals.hr_bpm", True), ("sequence", -1), ("simulation.speed", 0),
+                    ("simulation.tick", -1), ("simulation", KeyError), ("source.kind", KeyError),
+                    ("source.generator", "smart-hospital-synthetic"),
                     ("source.dataset", "OTHER"), ("source.line", 1),
                     ("event_time", "2026-12-17T10:00:00+00:00"), ("sent_time", "2026-12-17T10:00:00.000000Z"),
                     ("message_id", str(uuid.uuid4())), ("run_id", "run-20261216-100000"),

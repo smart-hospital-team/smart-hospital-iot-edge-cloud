@@ -83,7 +83,7 @@ Au démarrage, le journal affiche `chown: /mosquitto/config/mosquitto.conf: Read
 | `listener` | `1883` | écoute sur toutes les interfaces **du conteneur** (nécessaire à la redirection de port de Docker) ; l'exposition côté hôte est limitée par `compose.yaml` |
 | `allow_anonymous` | `true` | acceptable **uniquement** avec la liaison `127.0.0.1` (§ 4) |
 | `persistence` / `persistence_location` | `true` / `/mosquitto/data/` | sessions persistantes, abonnements et messages en file sauvegardés à l'arrêt normal et toutes les 1 800 s (`autosave_interval` par défaut) |
-| `max_queued_messages` | `100000` | file QoS 1 par client (1 000 par défaut, au-delà Mosquitto **abandonne** les messages). 100 000 > 25 493 messages d'un run |
+| `max_queued_messages` | `100000` | file QoS 1 par client (1 000 par défaut, au-delà Mosquitto **abandonne** les messages). 100 000 > 25 493 messages d'un passage. **Justification corrigée (J2.4.1-B, D101)** : avec la boucle (`--loops`), un abonné à session persistante lent ou déconnecté peut dépasser cette file pendant un run long (environ 31 min de retard à 53 msg/s, 94 s à vitesse 20) ; le simulateur ne le voit pas, car le PUBACK signifie « reçu par le broker ». C'est l'Edge qui détectera la perte par les trous de `sequence`. La configuration n'est pas modifiée |
 | `log_dest` / `log_type` | `stdout` / `error`, `warning`, `notice`, `information` | `docker compose logs` ; les connexions et déconnexions sont journalisées |
 
 ## 4. Sécurité
@@ -96,11 +96,11 @@ Au démarrage, le journal affiche `chown: /mosquitto/config/mosquitto.conf: Read
 
 | Vitesse du run | Racine | Topic |
 |---|---|---|
-| `1.0` (nominal) | `smart-hospital/` | `smart-hospital/v1/devices/{device_id}/vitals` |
-| toute autre valeur (test) | `smart-hospital-test/` | `smart-hospital-test/v1/devices/{device_id}/vitals` |
+| `1.0` (nominal) | `smart-hospital/` | `smart-hospital/v2/devices/{device_id}/vitals` |
+| toute autre valeur (test) | `smart-hospital-test/` | `smart-hospital-test/v2/devices/{device_id}/vitals` |
 
-- L'Edge écoutera **exclusivement** `smart-hospital/v1/devices/+/vitals` (D72, point 2 de D70, validés).
-- Le rejet complémentaire des messages `replay.speed != 1.0` par l'Edge et l'instance séparée pour les flux de test restent **proposés** (points 3 et 4 de D70).
+- L'Edge écoutera **exclusivement** `smart-hospital/v2/devices/+/vitals` (D72, point 2 de D70, validés ; segment `v2` depuis le contrat 2.0.0, D92). Les mesures de J2.3 ci-dessous ont été faites avec le contrat V1, sous `…/v1/…`.
+- Le rejet complémentaire des messages `simulation.speed != 1.0` par l'Edge et l'instance séparée pour les flux de test restent **proposés** (points 3 et 4 de D70).
 - Publication : QoS 1, `retain = false` (D31). Aucun message n'est retenu par le broker sous ces racines.
 
 ## 6. Comportement du client du simulateur
@@ -125,7 +125,7 @@ Ordre d'exécution imposé (`load_tests`) : tests courts d'abord, puis rejeu com
 | Classe | Vérifie |
 |---|---|
 | `BrokerConnectionTest` | connexion et déconnexion ; arrêt du thread réseau ; déconnexion volontaire non comptée |
-| `PublishReceiveTest` | octets reçus identiques aux octets publiés (message V1, 256 valeurs d'octet, UTF-8, 64 Kio aléatoires) ; QoS 1 ; aucun message retenu pour un abonné tardif (avec un témoin `retain=True` qui prouve la sensibilité du test) ; `flush()` attend tous les accusés avant la déconnexion |
+| `PublishReceiveTest` | octets reçus identiques aux octets publiés (message du contrat, 2.0.0 depuis J2.4.1-A, 256 valeurs d'octet, UTF-8, 64 Kio aléatoires) ; QoS 1 ; aucun message retenu pour un abonné tardif (avec un témoin `retain=True` qui prouve la sensibilité du test) ; `flush()` attend tous les accusés avant la déconnexion |
 | `ShortReplayTest` | rejeu de 5 tops (265 messages) à vitesse 10 par la ligne de commande : octets, topics, schéma, manifeste, rien sous `smart-hospital/` |
 | `BrokerUnavailableTest` | port fermé, serveur muet (pas de CONNACK : `--connect-timeout` respecté, `DISCONNECT` puis fermeture de la socket) et broker arrêté avec Docker : code 2, aucun manifeste, aucun thread résiduel |
 | `FullReplayTest` | **25 493 messages** à vitesse 100 sous `smart-hospital-test/` : tous reçus, octets identiques, ordre conservé par appareil, schéma valide, **aucun message sous `smart-hospital/`** |

@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:smart-hospital:schema:vital-signs:2.0.0",
+  "title": "VitalSignsMessage",
+  "description": "Contrat JSON 2.0.0 des messages IoT de signes vitaux, Replay et Synthetic (Simulateur -> MQTT -> Edge). Voir docs/contrat_json_v2.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "message_type", "message_id", "run_id", "device_id", "patient_id",
+    "sequence", "event_time", "sent_time", "vitals", "source", "simulation"
+  ],
+  "properties": {
+    "schema_version": { "const": "2.0.0" },
+    "message_type": { "const": "vital_signs" },
+    "message_id": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "run_id": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "device_id": { "type": "string", "pattern": "^MON-[0-9]{3}$" },
+    "patient_id": { "type": "string", "pattern": "^Patient_[1-9][0-9]*$" },
+    "sequence": { "type": "integer", "minimum": 0 },
+    "event_time": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$"
+    },
+    "sent_time": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$"
+    },
+    "vitals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hr_bpm", "pulse_bpm", "resp_rpm", "spo2_pct"],
+      "properties": {
+        "hr_bpm": { "type": ["integer", "null"] },
+        "pulse_bpm": { "type": ["integer", "null"] },
+        "resp_rpm": { "type": ["integer", "null"] },
+        "spo2_pct": { "type": ["integer", "null"] }
+      }
+    },
+    "source": {
+      "oneOf": [
+        { "$ref": "#/$defs/replay_source" },
+        { "$ref": "#/$defs/synthetic_source" }
+      ]
+    },
+    "simulation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tick", "speed"],
+      "properties": {
+        "tick": { "type": "integer", "minimum": 0 },
+        "speed": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    }
+  },
+  "$defs": {
+    "replay_source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "dataset", "file", "line", "time_s", "sample_index"],
+      "properties": {
+        "kind": { "const": "replay" },
+        "dataset": { "const": "BIDMC" },
+        "file": { "const": "Numerics.csv" },
+        "line": { "type": "integer", "minimum": 2 },
+        "time_s": { "type": "integer" },
+        "sample_index": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "synthetic_source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "generator", "generator_version"],
+      "properties": {
+        "kind": { "const": "synthetic" },
+        "generator": { "const": "smart-hospital-synthetic" },
+        "generator_version": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
+        }
+      }
+    }
+  }
+}

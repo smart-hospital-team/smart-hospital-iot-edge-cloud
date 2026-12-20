@@ -1,0 +1,31 @@
+{
+  "description": "Références de non-régression du Replay au contrat V1 (D83). Valeurs relevées sur le commit bb769f8 ; ne jamais les remplacer pour faire passer un test.",
+  "contract_version": "1.0.0",
+  "commit": "bb769f8",
+  "established": "2026-12-19",
+  "versioned": "2026-12-20",
+  "decisions": ["D83", "D95"],
+  "source": {
+    "file": "data/raw/bidmc/Numerics.csv",
+    "sha256": "0f68a409b9ed01ab9f606a8382d631f7737be9fecfd4366f6f2df40b9c0fd968"
+  },
+  "conditions": {
+    "in_memory": "ReplayRunner(tests/support.recordings(), assignments résolus, RecordingPublisher(), audited_integrity(), clock=FakeClock(), run_id_factory=lambda: run_id), passage unique complet",
+    "run_id": "3f2b8c1a-6d4e-4b7a-9c2d-1e5f7a9b0c3d",
+    "fake_clock_start": "2026-12-17T09:00:00.123456Z",
+    "cli": "python -m simulator --runs-dir <temporaire> --speed 1000 (JSONL, horloge réelle, run_id aléatoire)"
+  },
+  "method": {
+    "strict": "SHA-256 de la concaténation, dans l'ordre de publication, de topic + \"\\n\" + octets exacts du message + \"\\n\". Valable seulement avec run_id fixé et FakeClock.",
+    "normalized": "Pour chaque message, dans l'ordre de publication : (1) invariants vérifiés : un seul run_id ; message_id == UUIDv5(ec3d2514-05b8-5d48-a09c-852cf02c9cf1, \"{run_id}:{device_id}:{sequence}\") ; topic terminé par /v1/devices/{device_id}/vitals ; plus petit event_time == replay_start du manifeste ; qos == 1 et retain == false ; (2) retrait de message_id, run_id, event_time et sent_time, ajout de event_offset_ms = (event_time - replay_start) en millisecondes entières ; (3) ajout au condensat de topic + \"\\n\" + JSON compact à clés triées (ensure_ascii=False) + \"\\n\". Indépendante de run_id, de replay_start, de sent_time et de la dérive d'horloge ; applicable à un run réel.",
+    "after_v2_migration": "Les messages 2.0.0 d'un passage unique Replay sont d'abord projetés vers leur représentation V1 (tests/support.project_v1), puis les deux méthodes ci-dessus s'appliquent sans changement (D95)."
+  },
+  "messages_per_run": 25493,
+  "fingerprints": {
+    "strict_speed_1": "c0c7c059e7d628dcc0840c0368026342d23c22e013e2759f5775331647d11f43",
+    "strict_speed_10": "27b9dd6ec3d2882c1c34ba0087ffdb01458a93f64f09b74de72973fa88c2afdc",
+    "normalized_speed_1": "793e4b5c35b6dc1967b963d768507224c780edcfc228de85c773ed2f4f4e9a27",
+    "normalized_speed_10": "4aa3980f8d768385949a4e8b38c1f18592ab5894e8c7725afc3c899858009aeb",
+    "normalized_cli_speed_1000": "d9e01726105f4520af198eaa145b95254b800532b67ef88c42e483f702a17f08"
+  }
+}

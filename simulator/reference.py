@@ -26,7 +26,7 @@ class DeviceAssignment:
     assignment_id: str
     patient_id: str
     device_id: str
-    room_id: str  # utilisé seulement pour les logs : absent du message (contrat V1)
+    room_id: str  # utilisé seulement pour les logs : absent du message (contrat 2.0.0)
 
 
 def _read(path: Path, required: set[str]) -> list[dict[str, str]]:

@@ -53,7 +53,7 @@ class CliTest(unittest.TestCase):
             msg = env["payload"]
             self.assertEqual(list(validator.iter_errors(msg)), [])
             self.assertEqual((env["qos"], env["retain"]), (1, False))
-            self.assertEqual(env["topic"], f"smart-hospital-test/v1/devices/{msg['device_id']}/vitals")
+            self.assertEqual(env["topic"], f"smart-hospital-test/v2/devices/{msg['device_id']}/vitals")  # D92
             r_pid, r_time, *r_vitals = raw[msg["source"]["line"] - 1].split(",")
             self.assertEqual((msg["patient_id"], msg["source"]["time_s"]), (r_pid, int(r_time)))
             self.assertEqual([msg["vitals"][k] for k in VITAL_KEYS],
@@ -66,7 +66,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual(self.cli("--max-ticks", "2"), EXIT_OK)
         manifest, lines = read_run(self.runs)
         self.assertEqual(len(lines), 106)
-        self.assertTrue(all(l["topic"].startswith("smart-hospital/v1/devices/") for l in lines))
+        self.assertTrue(all(l["topic"].startswith("smart-hospital/v2/devices/") for l in lines))  # D92
         self.assertEqual((manifest["status"], manifest["incomplete_reasons"]), ("incomplete", ["max_ticks_limit"]))
         self.assertEqual(manifest["isolation"]["test_mode"], False)
         skew = manifest["stats"]["sent_minus_event_ms"]

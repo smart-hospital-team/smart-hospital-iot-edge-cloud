@@ -1,0 +1,27 @@
+{
+  "description": "Références de non-régression du Replay au contrat 2.0.0 (D95), AJOUTÉES aux références V1 (replay_v1_fingerprints.json), qu'elles ne remplacent pas. Relevées le 2026-12-20, après la migration J2.4.1-A, une fois les références V1 retrouvées par projection. Elles figent la sortie d'un passage unique pour les jalons suivants (J2.4.1-B doit les conserver). Ne jamais les remplacer pour faire passer un test.",
+  "contract_version": "2.0.0",
+  "simulator_version": "0.3.0",
+  "base_commit": "bb769f8",
+  "established": "2026-12-20",
+  "decisions": ["D89", "D90", "D91", "D95"],
+  "source": {
+    "file": "data/raw/bidmc/Numerics.csv",
+    "sha256": "0f68a409b9ed01ab9f606a8382d631f7737be9fecfd4366f6f2df40b9c0fd968"
+  },
+  "conditions": {
+    "in_memory": "identiques aux références V1 : passage unique complet, RecordingPublisher(), FakeClock(), run_id fixé",
+    "run_id": "3f2b8c1a-6d4e-4b7a-9c2d-1e5f7a9b0c3d",
+    "fake_clock_start": "2026-12-17T09:00:00.123456Z",
+    "cli": "python -m simulator --runs-dir <temporaire> --speed 1000 (JSONL, horloge réelle, run_id aléatoire)"
+  },
+  "method": "Identique aux références V1 (replay_v1_fingerprints.json), appliquée directement aux messages 2.0.0, sans projection : le topic doit se terminer par /v2/devices/{device_id}/vitals. L'empreinte normalisée conserve simulation.tick et source.kind, qui sont des éléments fonctionnels.",
+  "messages_per_run": 25493,
+  "fingerprints": {
+    "strict_speed_1": "354e936586a875cd25f280e8d9bbadd182bcce7e1c5c6331dca5e104fc3c9d4a",
+    "strict_speed_10": "9df434f6d2ace439504cf2a95952e0da36139fddf25fcefed67cc4b8ede541e8",
+    "normalized_speed_1": "407e4db4bd78a3126122b11b71de68ac3aaf57f04f0fe19e46a03b021a4d41fa",
+    "normalized_speed_10": "58e38af99b2ba9925334d1041ae957610fa9bcdbc7a1d17935f4026a7ba111ad",
+    "normalized_cli_speed_1000": "52ad064340ab535798c367cc5b7e220df3ea6d7b33aef7a00a4d759c5594868b"
+  }
+}

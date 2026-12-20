@@ -11,6 +11,10 @@ Architecture cible : **Simulateur IoT (Python) → Mosquitto MQTT → Edge Compu
 | J2.1 : contrat JSON V1 des messages IoT | validé (2026-12-17) : `docs/contrat_json_v1.md` |
 | J2.2 : simulateur IoT, mode Replay | implémenté et testé en JSONL : `docs/simulateur.md` |
 | J2.3 : intégration avec Mosquitto (Docker, développement local) | validé (2026-12-18) : `docs/mosquitto.md` |
+| J2.4.0 : cadrage de l'évolution du simulateur | terminé (2026-12-19 et 2026-12-20) : `docs/J2.4_*.md`, `reports/J2.4_*.md` |
+| J2.4.1-A : contrat JSON 2.0.0 (Replay, Synthetic, Hybrid) | validé (2026-12-20) : `docs/contrat_json_v2.md` |
+| J2.4.1-B : Replay Loop (passages, boucle infinie MQTT, arrêts, protection, verrou) | validé (2026-12-20 ; simulateur 0.4.0, tests d'intégration 15 sur 15, INF-04 réussi) : `docs/simulateur.md`, `reports/J2.4.1-B_VALIDATION_INTEGRATION.md` |
+| J2.4.2 : sélection des patients Replay (`--replay-patients`, `--replay-patient-ids`) | implémenté (simulateur 0.5.0), 241 tests, en attente de validation : `docs/simulateur.md`, `reports/J2.4.2_CADRAGE.md` |
 | Edge, Kafka, Databricks | non commencé |
 
 ## Arborescence
@@ -21,7 +25,8 @@ infra/mosquitto/           Configuration de Mosquitto (mosquitto.conf)
 data/raw/bidmc/            Sources originales, immuables (Numerics.csv, patients.csv ; Signals.parquet hors périmètre)
 data/reference/synthetic/  Référentiels SYNTHÉTIQUES : rooms, devices, assignments (voir le README du dossier)
 docs/DECISION_LOG.md       Journal des décisions (fait foi)
-docs/contrat_json_v1.md    Contrat des messages IoT V1
+docs/contrat_json_v2.md    Contrat des messages IoT 2.0.0 (actif)
+docs/contrat_json_v1.md    Contrat des messages IoT V1 (archivé)
 docs/simulateur.md         Simulateur : usage, architecture, isolation des flux de test (consignes pour l'Edge)
 docs/mosquitto.md          Broker MQTT : version et digest, configuration, sécurité, tests d'intégration
 simulator/                 Code du simulateur (python -m simulator)

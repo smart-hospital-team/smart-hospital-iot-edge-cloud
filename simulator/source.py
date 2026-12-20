@@ -85,7 +85,7 @@ def sha256_file(path: Path) -> str:
 
 def check_source_file(path: Path) -> None:
     if path.name != SOURCE_FILE:
-        raise SourceError(f"le fichier source doit s'appeler {SOURCE_FILE} (contrat V1) : {path.name}")
+        raise SourceError(f"le fichier source doit s'appeler {SOURCE_FILE} (contrat 2.0.0, source.file) : {path.name}")
     if not path.is_file():
         raise SourceError(
             f"source introuvable : {path}. data/raw/ n'est pas versionné dans git : "

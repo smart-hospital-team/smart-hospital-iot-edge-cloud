@@ -5,6 +5,8 @@ import math
 from dataclasses import dataclass
 from pathlib import Path
 
+from simulator.selection import SelectionError, parse_patient_ids
+
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 DEFAULT_SOURCE = PROJECT_ROOT / "data" / "raw" / "bidmc" / "Numerics.csv"
@@ -23,6 +25,15 @@ DEFAULT_SKEW_WARNING_MS = 250.0  # D71 : avertissement si sent_time précède ev
 DEFAULT_BROKER_HOST = "127.0.0.1"
 DEFAULT_BROKER_PORT = 1883
 DEFAULT_CONNECT_TIMEOUT_S = 10.0  # D74 : connexion initiale (TCP + CONNACK)
+
+# Replay Loop (J2.4.1-B).
+DEFAULT_LOOPS = 1                 # D97 : un passage par défaut ; None = boucle infinie (MQTT seulement, D79)
+LOOPS_INFINITE_TOKEN = "infinite"  # D107 : valeur de --loops pour la boucle infinie
+# D101 : protection contre l'accumulation des messages non acquittés (MQTT).
+DEFAULT_MAX_PENDING = 50_000
+MAX_PENDING_MIN, MAX_PENDING_MAX = 100, 64_000   # 64 000 + 999 appareils < 65 535 mid de paho
+DEFAULT_MAX_DISCONNECTED_S = 300.0
+CHECKPOINT_INTERVAL_S = 60.0      # D104 : points de contrôle du manifeste (secondes de l'échéancier)
 
 OUTPUT_JSONL = "jsonl"
 OUTPUT_MQTT = "mqtt"
@@ -48,6 +59,11 @@ class SimulatorConfig:
     expected_source_sha256: str = AUDITED_SOURCE_SHA256
     flush_timeout_s: float = DEFAULT_FLUSH_TIMEOUT_S
     skew_warning_ms: float = DEFAULT_SKEW_WARNING_MS
+    loops: int | None = DEFAULT_LOOPS         # None : boucle infinie (D97, D107)
+    max_pending: int = DEFAULT_MAX_PENDING    # D101 ; sans effet en JSONL
+    max_disconnected_s: float = DEFAULT_MAX_DISCONNECTED_S  # D101 ; sans effet en JSONL
+    replay_patients: int | None = None                # D108 : les N premiers patients (ordre numérique)
+    replay_patient_ids: tuple[str, ...] | None = None  # D108, D109 : liste explicite, normalisée ici
 
     def __post_init__(self) -> None:
         if not isinstance(self.speed, (int, float)) or not math.isfinite(self.speed) or self.speed <= 0:
@@ -65,6 +81,33 @@ class SimulatorConfig:
             raise ConfigError("flush_timeout_s doit être >= 0")
         if not math.isfinite(self.skew_warning_ms) or self.skew_warning_ms <= 0:
             raise ConfigError("skew_warning_ms doit être un nombre fini > 0")
+        if self.loops is not None and (isinstance(self.loops, bool) or not isinstance(self.loops, int)
+                                       or self.loops < 1):
+            raise ConfigError(f"loops doit être un entier >= 1 ou {LOOPS_INFINITE_TOKEN!r} (reçu : {self.loops!r})")
+        if self.loops is None and self.output_mode == OUTPUT_JSONL:
+            # D79, D107 : refus dans tous les cas, même avec max_ticks (aucun fichier sans borne).
+            raise ConfigError("boucle infinie interdite en sortie JSONL (D79) : utiliser --output-mode mqtt, "
+                              "ou un nombre fini de passages (--loops N), éventuellement avec --max-ticks")
+        if (isinstance(self.max_pending, bool) or not isinstance(self.max_pending, int)
+                or not MAX_PENDING_MIN <= self.max_pending <= MAX_PENDING_MAX):
+            raise ConfigError(f"max_pending doit être un entier de {MAX_PENDING_MIN} à {MAX_PENDING_MAX} "
+                              f"(reçu : {self.max_pending!r})")
+        if not math.isfinite(self.max_disconnected_s) or self.max_disconnected_s <= 0:
+            raise ConfigError("max_disconnected_s doit être un nombre fini > 0")
+        # D110 : contrôles syntaxiques de la sélection, avant toute lecture de fichier. La borne de N et
+        # les identifiants inconnus dépendent de la source : ils sont contrôlés après son chargement.
+        if self.replay_patients is not None and self.replay_patient_ids is not None:
+            raise ConfigError("--replay-patients et --replay-patient-ids sont exclusifs (D108)")
+        if self.replay_patients is not None and (isinstance(self.replay_patients, bool)
+                                                 or not isinstance(self.replay_patients, int)
+                                                 or self.replay_patients < 1):
+            raise ConfigError(f"replay_patients doit être un entier >= 1 (reçu : {self.replay_patients!r})")
+        if self.replay_patient_ids is not None:
+            try:
+                ids = parse_patient_ids(self.replay_patient_ids)
+            except SelectionError as exc:
+                raise ConfigError(str(exc)) from None
+            object.__setattr__(self, "replay_patient_ids", ids)
 
     @property
     def test_mode(self) -> bool:

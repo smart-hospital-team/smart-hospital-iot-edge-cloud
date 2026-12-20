@@ -30,11 +30,15 @@ class FlushResult:
 
 
 class Publisher(Protocol):
+    """Protocole de publication. Un décorateur doit transmettre TOUTES les méthodes (D101)."""
+
     def describe(self) -> dict: ...
     def connect(self) -> None: ...
     def publish(self, topic: str, payload: bytes, *, qos: int, retain: bool) -> None: ...
     def flush(self, timeout_s: float) -> FlushResult: ...
     def connection_stats(self) -> dict | None: ...
+    def pending(self) -> int: ...          # D101 : messages non acquittés (0 en JSONL)
+    def is_connected(self) -> bool: ...    # D101 : toujours vrai en JSONL
     def close(self) -> None: ...
 
 
@@ -74,6 +78,12 @@ class JsonlPublisher:
     def connection_stats(self) -> None:
         return None  # aucune connexion réseau : stats.mqtt = null
 
+    def pending(self) -> int:
+        return 0     # un message écrit est considéré comme acquitté
+
+    def is_connected(self) -> bool:
+        return True  # aucune connexion réseau à perdre
+
     def close(self) -> None:
         if self._file is not None:
             self._file.close()
@@ -111,6 +121,7 @@ class MqttPublisher:
     NO_CONN = 4         # paho.mqtt.enums.MQTTErrorCode.MQTT_ERR_NO_CONN : message mis en file
     RECONNECT_MIN_DELAY_S = 1
     RECONNECT_MAX_DELAY_S = 10  # D74
+    REFUSAL_REPORT_INTERVAL_S = 60.0  # D101 : au plus un bilan des refus par minute
 
     def __init__(self, host: str, port: int, client_id: str, *,
                  connect_timeout_s: float = DEFAULT_CONNECT_TIMEOUT_S, keepalive_s: int = 60,
@@ -134,6 +145,7 @@ class MqttPublisher:
         self._inflight: set[int] = set()
         self._early_acks: set[int] = set()
         self._published = self._acknowledged = self._failed = 0
+        self._last_refusal_report: float | None = None  # D101 : journalisation limitée des refus
         # État et statistiques de connexion (protégés par self._cond).
         self._ever_connected = self._link_up = self._closing = False
         self._disconnections = self._reconnections = self._failed_reconnect_attempts = 0
@@ -244,17 +256,43 @@ class MqttPublisher:
     def publish(self, topic: str, payload: bytes, *, qos: int, retain: bool) -> None:
         info = self._client.publish(topic, payload, qos=qos, retain=retain)
         rc = int(info.rc)
+        report = None
         with self._cond:
             if rc not in (self.SUCCESS, self.NO_CONN):
+                # D101 : chaque refus est compté ; la journalisation est limitée au premier refus,
+                # puis à un bilan au plus toutes les REFUSAL_REPORT_INTERVAL_S (bilan final : ReplayRunner).
                 self._failed += 1
-                log.error("publication refusée par paho (rc=%s) sur %s", rc, topic)
-                return
-            self._published += 1
-            if info.mid in self._early_acks:
-                self._early_acks.discard(info.mid)
-                self._acknowledged += 1
+                now = time.monotonic()
+                if self._last_refusal_report is None:
+                    report = "first"
+                    self._last_refusal_report = now
+                elif now - self._last_refusal_report >= self.REFUSAL_REPORT_INTERVAL_S:
+                    report = "summary"
+                    self._last_refusal_report = now
+                failed = self._failed
             else:
-                self._inflight.add(info.mid)
+                self._published += 1
+                if info.mid in self._early_acks:
+                    self._early_acks.discard(info.mid)
+                    self._acknowledged += 1
+                else:
+                    self._inflight.add(info.mid)
+                return
+        if report == "first":
+            log.error("publication refusée par paho (rc=%s) sur %s ; les refus suivants sont comptés et "
+                      "résumés au plus toutes les %.0f s", rc, topic, self.REFUSAL_REPORT_INTERVAL_S)
+        elif report == "summary":
+            log.error("%d publication(s) refusée(s) par paho depuis le début du run (dernier rc=%s)", failed, rc)
+
+    def pending(self) -> int:
+        """D101 : messages publiés sans PUBACK (en vol, en file chez paho, conservés pendant une coupure)."""
+        with self._cond:
+            return len(self._inflight)
+
+    def is_connected(self) -> bool:
+        """D101 : vrai si la connexion au broker est établie (fausse pendant une coupure)."""
+        with self._cond:
+            return self._link_up
 
     def flush(self, timeout_s: float) -> FlushResult:
         """Attend les accusés QoS 1 (au plus timeout_s). À appeler AVANT close()."""
