@@ -3,6 +3,7 @@
 **Date** : 2026-12-22
 **État transmis** : fin de J2.5.2 (Anomaly Framework & Scenario Engine), **clôturé, validé avec réserves**
 **Prochaine étape** : J2.5.3, Edge → Kafka, **non commencé**
+**Mise à jour** : 2026-12-22, après la revue technique de la Pull Request #26 (verdict : approuvé avec réserves). Constats de la revue en § 8.1 et § 8.2 ; état Git en § 14. À cette date, la PR #26 est **ouverte et non fusionnée**.
 
 Ce document permet de reprendre le projet exactement à cet état. Il résume, sans les remplacer, les documents qui font foi :
 - le journal des décisions, `docs/DECISION_LOG.md` ;
@@ -140,9 +141,9 @@ Scénarios de référence (`scenarios/`) :
 | Fonction | État | Décisions | Code |
 |---|---|---|---|
 | Contrôle du topic (E0) | implémenté, par instance | D92, D146, D172 | `edge/topics.py` |
-| Décodage strict (E1) : UTF-8, JSON, clés répétées, racine objet | implémenté | D150, D152 | `edge/decoder.py` |
+| Décodage strict (E1) : UTF-8, JSON, clés répétées, racine objet | implémenté ; **`RecursionError` non traitée** : constat A1 de la revue de la PR #26, non corrigé (§ 8.1) | D150, D152 | `edge/decoder.py` |
 | Contrat 2.0.0 (E2) : schéma partagé, motifs stricts, dates réelles | implémenté | D150, D152 | `edge/validator.py`, `edge/checker.py` |
-| Cohérence (E3) : `device_id` du topic, `message_id` = UUIDv5 (D42) | implémenté | D152 | `edge/checker.py`, `edge/identity.py` |
+| Cohérence (E3) : `device_id` du topic, `message_id` = UUIDv5 (D42) | implémenté | D152 | `edge/topics.py` (`check_topic_device`, topic et `device_id`), `edge/identity.py` (`check_message_id`) ; enchaînés par `edge/checker.py` |
 | Déduplication et collisions | implémenté, **en mémoire** (état perdu au redémarrage) | D153, D156 | `edge/deduplication.py` |
 | Séquences : trous, désordre, trous comblés, retards mesurés | implémenté ; `late_message` désactivé, aucun seuil (D158) | D153, D158 | `edge/sequence_tracker.py`, `edge/processor.py` |
 | Abonné MQTT QoS 1, session persistante, **accusé manuel après écriture durable (fsync)** | implémenté | D159, D160 | `edge/subscriber.py`, `edge/mqtt_config.py` |
@@ -158,7 +159,7 @@ Les détails sont dans `docs/edge.md` (contrôles et motifs au § 2.1, sorties a
 
 - **Fichier** : `docs/DECISION_LOG.md`. Il **fait foi**.
 - **Décisions** : D01 à **D177**, numérotées sans trou.
-- **Notes** : les clôtures et validations sont consignées par des notes **sans numéro D** (par exemple Q.3, R.3, W, Y.3, Z.2, AA.2, AA.3, **AB.2**).
+- **Notes** : les clôtures et validations sont consignées par des notes **sans numéro D** (par exemple Q.3, R.3, W, Y.3, Z.2, AA.2, AA.3, **AB.2**). La note **AB.3** est une précision documentaire postérieure à la clôture : elle complète AB.2 sans la modifier.
 - **Propositions et questions** : les propositions (P…) et les questions ouvertes (Q…, E-Q…) ont leur propre numérotation et ne sont **pas** des décisions.
 - **Règle d'écriture** : une décision ancienne n'est **jamais réécrite**. Une évolution prend la forme d'une décision nouvelle, qui cite celle qu'elle précise (voir les tableaux « Décisions existantes appliquées ou précisées »).
 - **Contrôle automatique** : `tests/test_contract_v1.py::test_decision_log_ids_unique_and_contiguous` exige exactement D01 à D177 (`range(1, 178)`, ligne 312). Pour toute nouvelle décision, il faut relever cette borne **dans la même modification**, sinon la suite échoue.
@@ -173,7 +174,7 @@ Les détails sont dans `docs/edge.md` (contrôles et motifs au § 2.1, sorties a
 
 ## 8. Réserves ouvertes
 
-Elles sont consolidées dans la note AB.2 du journal et dans le rapport F (§ 9 et § 13).
+Elles sont consolidées dans la note AB.2 du journal et dans le rapport F (§ 9 et § 13). La note additive AB.3 du journal y ajoute la réserve sur les tests qui pilotent Docker. Les constats de la revue de la PR #26 suivent en § 8.1 et § 8.2.
 
 | Réserve | État | Ce qui manque |
 |---|---|---|
@@ -186,8 +187,47 @@ Elles sont consolidées dans la note AB.2 du journal et dans le rapport F (§ 9 
 | **D177** | décidée, **non implémentée** | implémentation et tests en J2.5.3 |
 | **Silver** | aucun seuil défini ; corpus naturel **non annoté** ; SQ-4, SQ-5, modalités de SQ-6 et SQ-7, forme des marques : reportés (D176) | corpus annoté, bornes physiques validées, conception de Bronze |
 | **Questions ouvertes** | E-Q15, E-Q17, E-Q18, E-Q20 (partie restante), E-Q22, E-Q23, E-Q24 ; Q6, Q7, Q8 de J2.5.0 | arbitrages (§ 12 pour celles qui touchent Kafka) |
-| **Tests du simulateur qui pilotent Docker** (arrêt au démarrage, redémarrages, M-02, M-06) | non relancés depuis J2.4.4-D (simulateur 0.7.0) ; le simulateur a changé depuis (0.8.0 à 0.10.0) | une exécution sous Windows, sur un broker que l'on peut redémarrer, avec accord |
+| **Tests du simulateur qui pilotent Docker** (arrêt au démarrage, redémarrages, M-02, M-06) | non relancés depuis J2.4.4-D (simulateur 0.7.0) ; le simulateur a changé depuis (0.8.0 à 0.10.0) ; note AB.3 du journal | une exécution sous Windows, sur un broker que l'on peut redémarrer, avec accord |
 | **Autres limites de l'Edge** | état en mémoire, une seule instance, broker local, sans authentification réelle ; débit mesuré d'environ 500 msg/s | `docs/edge.md`, § 7 ; journal, W, point 7 |
+| **A1** : robustesse du décodeur JSON de l'Edge (revue de la PR #26) | **non corrigée** | correction et tests, **avant toute sortie vers Kafka** (§ 8.1) |
+| **A3, A4, A5** : points de vigilance de la revue de la PR #26 | non corrigés ; priorité LOW | analyse ultérieure (§ 8.2) |
+
+### 8.1 Anomalie de robustesse découverte lors de la revue de la PR #26 — A1
+
+**Constat de la revue de la PR #26 (2026-12-22). Non corrigé.** Aucune décision du journal n'est modifiée pour l'enregistrer.
+
+Constats :
+- **Décodeur.** `edge/decoder.py` (vers la ligne 57) ne rattrape que `ValueError` pendant l'analyse JSON. `RecursionError` n'est pas traitée.
+- **Déclencheur.** Une charge JSON excessivement imbriquée provoque cette exception.
+  - Une charge de 100 000 crochets `[` lève `RecursionError`.
+  - Une imbrication de 900 niveaux est rejetée correctement (motif `not_a_json_object`, la racine étant un tableau).
+- **Propagation.** L'exception remonte jusqu'au fil de traitement de l'abonné MQTT (`edge/subscriber.py`, vers la ligne 351), qui arrête l'Edge en statut `failed` (motif `processing_error`).
+- **Effets.**
+  - Aucune écriture ni aucun accusé (PUBACK) n'ont lieu pour ce message.
+  - La session MQTT est persistante (`clean_session=False`) : le broker peut livrer de nouveau ce message après un redémarrage de l'Edge.
+- **Évaluateur.** `evaluator/inputs.py` (vers les lignes 144 et 154) relit les charges utiles des sorties de l'Edge avec `json.loads`, sans rattraper `RecursionError`. Ce point est établi par lecture du code, sans exécution.
+- **Reproduction.** Le problème a été reproduit **en mémoire** pendant la revue : `MessageChecker`, `EdgeProcessor`, et l'abonné piloté par le client MQTT factice des tests. **Aucune campagne avec un broker réel** n'a été menée pour ce cas [NV].
+- **Exposition actuelle.** Elle est limitée : le broker est local, lié à 127.0.0.1, sans producteur externe.
+
+Correction attendue (ultérieure) :
+1. Traiter `RecursionError` dans le décodeur de l'Edge, en rejetant proprement le message avec le motif `invalid_json`.
+2. Traiter aussi cette exception dans les lectures de charges JSON de l'évaluateur.
+3. Ajouter des tests unitaires qui reproduisent le problème dans les deux composants.
+4. Vérifier que le traitement d'un message malformé n'arrête pas l'Edge.
+
+**Condition de passage : cette anomalie doit être corrigée et testée avant toute intégration d'une sortie vers Kafka.**
+
+### 8.2 Points de vigilance de la revue de la PR #26 (A3, A4, A5)
+
+Ces constats de revue **ne sont pas corrigés**. Leur priorité initiale est **LOW**. Leur résolution ne modifie ni le contrat ni les décisions dans cette mise à jour.
+
+| Constat | Description | Suite à donner |
+|---|---|---|
+| **A3** : renvois MQTT dans l'évaluateur | Les contrôles `duplicate`, `delay` et `reorder` écartent les réceptions marquées DUP. Le contrôle `alter` (`evaluator/evaluate.py`, vers la ligne 156) et le compteur `receptions_total` (vers la ligne 305) ne le font pas. Un renvoi après reconnexion d'un message altéré pourrait produire un verdict `failed` à tort. Constat établi par lecture du code, non reproduit | analyse complémentaire, notamment au regard de R1(a) |
+| **A4** : isolation des instances | L'instance de test refuse l'identifiant client et le répertoire de sorties de la production. À l'inverse, l'instance de production accepte `--client-id smart-hospital-edge-test` et `--output-root runs/edge-test`. Pour l'instance de test, le contrôle du répertoire porte sur l'égalité exacte : un sous-répertoire de `runs/edge` est accepté (`edge/mqtt_config.py`, lignes 74 à 87) | vérifier la cohérence avec D172 avant une exploitation plus large |
+| **A5** : validation des nombres | Le validateur accepte un nombre flottant de valeur entière (par exemple `66.0`) là où le contrat attend un entier : c'est une limite connue du schéma (contrat 2.0.0, § 7 et § 11.2). Il accepte aussi une vitesse infinie (`1e400`), que D177 rejettera une fois implémentée. Constat reproduit en mémoire | à analyser lors d'une évolution ultérieure du validateur |
+
+Les constats documentaires A2 et A6 de la même revue sont corrigés par cette mise à jour du 2026-12-22.
 
 ## 9. Environnement et installation
 
@@ -261,9 +301,15 @@ Ne les lancez que sous Windows, sur un broker que vous pouvez redémarrer. Pour 
 
 Détail et justification des tests non exécutés : `reports/FINAL_HANDOVER_AUDIT.md`, § 5 et § 6.
 
+La revue de la PR #26 a relancé les trois suites par défaut sous Windows, sur le commit `6f9a93e`. Les résultats sont identiques : 497 tests (478 réussis, 19 ignorés), 165 (149 réussis, 16 ignorés) et 37 (36 réussis, 1 ignoré), sans aucun échec ni erreur [M]. Les tests MQTT et Docker n'ont pas été relancés pendant cette revue.
+
 ## 11. Procédure de reprise
 
-1. **Récupérer la branche** `feature/iot-simulator-evolution`, une fois le commit de passation poussé par le porteur du projet (§ 14). Vérifier que `git log -1` montre ce commit, et que son parent est `c4e15dd`.
+1. **Consulter la PR #26** (https://github.com/smart-hospital-team/smart-hospital-iot-edge-cloud/pull/26) et vérifier son état : ouverte, fusionnée ou fermée (§ 14).
+   - Si elle est **fusionnée** : partir de `main` à jour.
+   - Sinon : partir de la branche `feature/iot-simulator-evolution` à jour (`origin/feature/iot-simulator-evolution`), et ne rien fusionner soi-même.
+
+   Dans les deux cas, vérifier que l'historique contient le commit de passation `6f9a93e`, dont le parent est `c4e15dd`.
 2. **Installer** l'environnement (§ 9) et placer `Numerics.csv` dans `data/raw/bidmc/`. Contrôler son SHA-256.
 3. **Lancer les trois suites par défaut** (§ 10). Les nombres de tests et de réussites doivent être ceux du § 10.
 4. **Démarrer le broker** (`docker compose up -d --wait`), puis lancer les tests MQTT de l'Edge et de l'évaluateur.
@@ -282,11 +328,17 @@ Détail et justification des tests non exécutés : `reports/FINAL_HANDOVER_AUDI
    ```
 
    Le verdict attendu est `passed` (code de sortie 0) : 8 événements observés sur 8, contrôles du run 4 sur 4. Résultat vérifié le 2026-12-22 [M].
-7. **Ouvrir J2.5.3** par un cadrage écrit, soumis à validation avant tout code (§ 12 et § 13).
+7. **Ouvrir J2.5.3** seulement **après la validation et la clôture de la PR #26**, par un cadrage écrit, soumis à validation avant tout code (§ 12 et § 13). L'anomalie A1 (§ 8.1) doit être corrigée et testée avant toute sortie vers Kafka.
 
 ## 12. J2.5.3 : Edge → Kafka (prévu, non commencé)
 
-Aucun choix technique n'est fait pour Kafka : version, client Python, déploiement local, topics, enveloppe, garanties de livraison. Ce qui est **déjà décidé ou recommandé** par le journal et le rapport F (§ 16) :
+Aucun choix technique n'est fait pour Kafka : version, client Python, déploiement local, topics, enveloppe, garanties de livraison.
+
+Deux conditions préalables viennent de la revue de la PR #26 :
+- J2.5.3 ne commence qu'après la validation et la clôture de cette PR ;
+- l'anomalie A1 (§ 8.1) doit être corrigée et testée avant toute intégration d'une sortie vers Kafka.
+
+Ce qui est **déjà décidé ou recommandé** par le journal et le rapport F (§ 16) :
 
 1. **D177 d'abord**, avant toute sortie vers Kafka : rejet `test_flow_on_production` sur l'instance de production, à l'étape E3, avec tests ; Edge 0.5.0. *Décidé.*
 2. **L'instance de test ne publie jamais vers Kafka** (D172). Un Kafka de test distinct demanderait une décision explicite. *Décidé, pour le principe.*
@@ -331,12 +383,24 @@ Aucun choix technique n'est fait pour Kafka : version, client Python, déploieme
 
 ## 14. Référence Git
 
-| Élément | Valeur (2026-12-22) [M] |
+État relevé le 2026-12-22, après le push de la branche et l'ouverture de la PR #26 :
+
+| Élément | Valeur |
 |---|---|
 | Dépôt distant | `origin` = `https://github.com/smart-hospital-team/smart-hospital-iot-edge-cloud.git` |
-| Branche de travail | `feature/iot-simulator-evolution`, **sans branche amont** : jamais poussée |
-| Commit de base | `c4e15dd` (« feat(simulator): add replay patient selection ») |
-| `main` local | `bb769f8` (merge de la PR #25), égal à `origin/main` au dernier fetch (2026-12-19) ; l'état distant actuel n'est **pas vérifié** [NV] |
-| Travail non commité | tout le travail depuis J2.4.2 : fichiers suivis modifiés et fichiers nouveaux, y compris ce document. La liste exacte est dans `reports/FINAL_HANDOVER_AUDIT.md`, § 8 et § 10 |
+| Branche locale | `feature/iot-simulator-evolution` [M] |
+| Branche distante | `origin/feature/iot-simulator-evolution`, configurée comme branche amont ; aucun commit d'écart avec la branche locale [M] |
+| Commit de passation | `6f9a93e`, « chore(project): close J2.5.2 and prepare handover » ; son parent est `c4e15dd`, « feat(simulator): add replay patient selection » [M] |
+| Pull Request | **#26**, de `feature/iot-simulator-evolution` vers `main` : https://github.com/smart-hospital-team/smart-hospital-iot-edge-cloud/pull/26. **Ouverte, merge non effectué** à la date de cette mise à jour. C'est l'état communiqué par le porteur du projet ; il n'a pas été vérifié depuis le poste, faute de client GitHub [NV] |
+| Contenu de la PR, au commit `6f9a93e` | 2 commits (`c4e15dd`, `6f9a93e`) ; 160 fichiers par rapport à `main` (140 ajoutés, 20 modifiés) [M] |
+| `main` | `bb769f8` (merge de la PR #25), égal à `origin/main` au dernier fetch local (2026-12-22) ; la branche de la PR a 2 commits d'avance et aucun de retard [M] |
+| Revue technique de la PR | **approuvée avec réserves** ; constats A1 à A6 (§ 8.1, § 8.2) |
+| Mise à jour documentaire post-revue | cette mise à jour (A2, A6, réserve des tests Docker, A1 à A5 documentés) est postérieure à `6f9a93e`. Le porteur du projet doit la commiter et la pousser sur la branche de la PR avant le merge |
 
-Le commit, le push et la Pull Request de passation sont faits **par le porteur du projet** : message et `git add` sélectif proposés dans `reports/FINAL_HANDOVER_AUDIT.md`, § 10 à § 12. Une fois poussé, ce commit devient l'état de référence de la reprise.
+Le merge de la PR #26 est décidé et réalisé par le porteur du projet. Aucun commit de merge ni aucune date de fusion ne sont connus à la date de cette mise à jour. Après le merge, la référence de la reprise devient `main`.
+
+**Constats antérieurs, datés** (2026-12-22, avant le commit de passation) :
+- la branche n'avait pas encore de branche amont et n'avait jamais été poussée ;
+- le travail réalisé depuis J2.4.2 n'était pas commité.
+
+Il a depuis été commité dans `6f9a93e`, puis poussé. Le détail de cet état antérieur figure dans `reports/FINAL_HANDOVER_AUDIT.md`, § 8 à § 12 : c'est un instantané historique, qui n'est pas mis à jour.

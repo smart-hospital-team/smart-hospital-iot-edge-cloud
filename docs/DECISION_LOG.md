@@ -1291,3 +1291,23 @@ Versions à la clôture : simulateur 0.10.0, générateur Synthetic 1.0.0, contr
 **J2.5.3 (Edge → Kafka) n'est pas commencé.** Kafka, Bronze, Silver et Gold ne sont pas implémentés.
 
 Cette note, sans numéro D, suit la convention des clôtures (Q.3, R.3, S.3, W). Le journal reste à D01–D177 ; aucune décision n'est modifiée.
+
+### AB.3 Précision documentaire postérieure à la clôture : tests du simulateur qui pilotent Docker (note, 2026-12-22)
+
+Cette note est ajoutée **après** la clôture de J2.5.2 (note AB.2), à la suite de la revue technique de la Pull Request #26. Elle complète AB.2 **sans la modifier** : aucune décision n'est créée, modifiée ou renumérotée.
+
+**Réserve complémentaire.** Cinq tests d'intégration du simulateur **n'ont pas été relancés depuis J2.4.4-D**, c'est-à-dire depuis la version 0.7.0. Le simulateur a évolué depuis, de la version 0.8.0 à la version 0.10.0. Les cinq tests sont, dans `tests/integration/test_mqtt_integration.py` :
+- `BrokerUnavailableTest.test_broker_stopped_at_start` ;
+- `BrokerRestartTest` ;
+- `LoopBrokerRestartTest` (M-02) ;
+- les deux tests d'`AccumulationProtectionTest` (M-06).
+
+Ils arrêtent ou redémarrent le broker par `docker compose`. Les campagnes suivantes ont été menées sans redémarrage du broker, et ces tests n'y ont pas été relancés.
+
+**Portée.** Cette précision ne remet pas rétroactivement en cause les résultats mesurés et rapportés dans les rapports A à F. Leur périmètre d'exécution est simplement rendu explicite : ces cinq tests ne sont pas vérifiés sur la version 0.10.0.
+
+**Prochaine exécution.** Elle demande un environnement Windows (jamais WSL, D138) et un broker dont le redémarrage est explicitement autorisé.
+
+Références : [`HANDOVER.md`](../HANDOVER.md), § 8 et § 10 ; [`reports/FINAL_HANDOVER_AUDIT.md`](../reports/FINAL_HANDOVER_AUDIT.md), § 6 et § 7.
+
+Cette note, sans numéro D, suit la convention des notes. AB.2 est conservée intégralement. Le journal reste à D01–D177.

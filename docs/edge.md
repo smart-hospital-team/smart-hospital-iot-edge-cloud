@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Statut** | J2.5.1 clôturé le 2026-12-21 : sous-jalons A, B et C validés ; D, consolidation documentaire. Voir [`DECISION_LOG.md`](DECISION_LOG.md), section W. J2.5.2-C (2026-12-22) : **instance de test** et rejeu hors ligne (D172, § 2.3), en attente de validation |
+| **Statut** | J2.5.1 clôturé le 2026-12-21 : sous-jalons A, B et C validés ; D, consolidation documentaire. Voir [`DECISION_LOG.md`](DECISION_LOG.md), section W. J2.5.2-C (2026-12-22) : **instance de test** et rejeu hors ligne (D172, § 2.3), **validés avec réserves** le 2026-12-22, à l'autorisation de J2.5.2-D (note Z.2 du journal). J2.5.2 **clôturé, validé avec réserves**, le 2026-12-22 (note AB.2). Constats non corrigés de la revue de la PR #26, dont A1 (robustesse du décodeur JSON) : [`HANDOVER.md`](../HANDOVER.md), § 8.1 et § 8.2 |
 | **Composant** | [`edge/`](../edge/), version `0.4.0` (`EDGE_VERSION`), séparé de `simulator/`, dont il n'importe rien (D151). L'évaluateur des scénarios est un paquet séparé, [`evaluator/`](../evaluator/README.md) (D173) |
 | **Contrat consommé** | JSON 2.0.0 ([`contrat_json_v2.md`](contrat_json_v2.md), schéma partagé [`schemas/vital_signs_v2.schema.json`](../schemas/vital_signs_v2.schema.json)) |
 | **Décisions** | D150 à D160 (sections T, U et V du journal) ; D172 (section Z) |
