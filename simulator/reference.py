@@ -2,6 +2,10 @@
 
 assignments.csv est la seule source de la correspondance : la règle sequential_v1 n'est pas
 recalculée ici. patients.csv n'est pas lu (D15 : aucune donnée démographique dans le simulateur).
+
+Contrôle des collisions du mode Synthetic (J2.4.3-C, D129) : load_reference_ids lit, en lecture seule,
+les identifiants des trois référentiels (rooms.csv compris) ; find_collisions compare des identités à ces
+identifiants, espace par espace (device_id, patient_id, assignment_id, room_id), sans unicité globale.
 """
 from __future__ import annotations
 
@@ -15,6 +19,8 @@ DEVICE_ID_RE = re.compile(r"^MON-[0-9]{3}$")
 EXPECTED_CHANNELS = "hr,pulse,resp,spo2"
 ASSIGNMENT_COLUMNS = {"assignment_id", "patient_id", "device_id", "room_id", "assignment_rule", "is_synthetic"}
 DEVICE_COLUMNS = {"device_id", "device_type", "model", "channels", "sampling_hz", "status", "is_synthetic"}
+ROOM_COLUMNS = {"room_id", "unit_code", "unit_name", "floor", "bed_capacity", "is_synthetic"}
+ID_NAMESPACES = ("device_id", "patient_id", "assignment_id", "room_id")   # D129
 
 
 class ReferenceDataError(Exception):
@@ -26,7 +32,7 @@ class DeviceAssignment:
     assignment_id: str
     patient_id: str
     device_id: str
-    room_id: str  # utilisé seulement pour les logs : absent du message (contrat V1)
+    room_id: str  # utilisé seulement pour les logs : absent du message (contrat 2.0.0)
 
 
 def _read(path: Path, required: set[str]) -> list[dict[str, str]]:
@@ -83,3 +89,61 @@ def resolve(patient_ids: Iterable[str], assignments: dict[str, DeviceAssignment]
         raise ReferenceDataError(f"affectations incohérentes avec la source : sans affectation={missing}, "
                              f"affectations sans données={extra}")
     return {pid: assignments[pid] for pid in source_ids}
+
+
+@dataclass(frozen=True)
+class ReferenceIds:
+    """Identifiants des référentiels, par espace (D129). Lus pour le contrôle des collisions seulement."""
+    device_id: frozenset[str]        # devices.csv et colonne device_id d'assignments.csv
+    patient_id: frozenset[str]       # assignments.csv
+    assignment_id: frozenset[str]    # assignments.csv
+    room_id: frozenset[str]          # rooms.csv et colonne room_id d'assignments.csv
+
+
+def _column(rows: list[dict[str, str]], column: str, file_name: str, *, unique: bool) -> set[str]:
+    values: list[str] = []
+    for row in rows:
+        value = (row[column] or "").strip()
+        if not value:
+            raise ReferenceDataError(f"{file_name} : {column} vide : {row}")
+        values.append(value)
+    if unique:
+        duplicates = sorted({v for v in values if values.count(v) > 1})
+        if duplicates:
+            raise ReferenceDataError(f"{file_name} : {column} en double {duplicates}")
+    return set(values)
+
+
+def load_reference_ids(reference_dir: Path) -> ReferenceIds:
+    """Lit devices.csv, assignments.csv et rooms.csv (lecture seule, D129).
+
+    Contrôles de structure seulement : fichier présent, colonnes requises, is_synthetic = true, valeurs non
+    vides, clé primaire unique dans son fichier. Les contrôles propres au Replay (statut, canaux, 1 Hz,
+    correspondance avec la source) relèvent de load_assignments et ne s'appliquent pas ici.
+    Lève ReferenceDataError (code 2)."""
+    devices = _read(reference_dir / "devices.csv", DEVICE_COLUMNS)
+    assignments = _read(reference_dir / "assignments.csv", ASSIGNMENT_COLUMNS)
+    rooms = _read(reference_dir / "rooms.csv", ROOM_COLUMNS)
+    return ReferenceIds(
+        device_id=frozenset(_column(devices, "device_id", "devices.csv", unique=True)
+                            | _column(assignments, "device_id", "assignments.csv", unique=False)),
+        patient_id=frozenset(_column(assignments, "patient_id", "assignments.csv", unique=False)),
+        assignment_id=frozenset(_column(assignments, "assignment_id", "assignments.csv", unique=True)),
+        room_id=frozenset(_column(rooms, "room_id", "rooms.csv", unique=True)
+                          | _column(assignments, "room_id", "assignments.csv", unique=False)),
+    )
+
+
+def find_collisions(identities: Iterable, reference_ids: ReferenceIds) -> dict[str, list[str]]:
+    """Collisions entre des identités (objets dotés de device_id, patient_id, assignment_id et room_id, par
+    exemple SyntheticIdentity) et les référentiels, **espace par espace** (D129) : une même chaîne dans deux
+    espaces différents n'est pas une collision. Rend {espace: valeurs triées}, seulement pour les espaces en
+    collision ; un dictionnaire vide signifie aucune collision."""
+    identities = list(identities)
+    collisions = {}
+    for namespace in ID_NAMESPACES:
+        values = {getattr(identity, namespace) for identity in identities}
+        common = sorted(values & getattr(reference_ids, namespace))
+        if common:
+            collisions[namespace] = common
+    return collisions

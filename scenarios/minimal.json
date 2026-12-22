@@ -1,0 +1,8 @@
+{
+  "scenario_format": 1,
+  "id": "minimal",
+  "version": "1.0.0",
+  "description": "Scénario minimal de J2.5.2-A, sans aucune injection : il active la racine de test, la clé scenario du manifeste et la vérité terrain runs/<run_id>.scenario.json.",
+  "seed": 20261221,
+  "injections": []
+}

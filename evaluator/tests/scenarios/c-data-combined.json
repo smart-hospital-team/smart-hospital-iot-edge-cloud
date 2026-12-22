@@ -1,0 +1,21 @@
+{
+  "scenario_format": 1,
+  "id": "c-data-combined",
+  "version": "1.0.0",
+  "description": "J2.5.2-D : anomalies de données combinées à des anomalies techniques sur les mêmes messages (perte, doublon, altération, retard, désordre), deux injections de données sur un même message, saut borné vers le haut et vers le bas, fenêtre en fin de run. Mode synthetic, trois patients, 481 ticks.",
+  "seed": 20261222,
+  "injections": [
+    {"id": "d-null-501", "catalog_id": "Q-01", "mechanism": "data", "action": "set_null", "target": {"device_ids": ["MON-501"], "signals": ["spo2"]}, "window": {"start_tick": 10, "duration_ticks": 5}, "description": "absences de SpO2, ticks 10 à 14"},
+    {"id": "t-drop-501", "catalog_id": "T-02", "mechanism": "publisher", "action": "drop", "target": {"device_ids": ["MON-501"]}, "window": {"start_tick": 12, "duration_ticks": 1}, "selection": {"mode": "all"}, "description": "perte d'un message déjà modifié : valeurs non observables"},
+    {"id": "t-dup-501", "catalog_id": "T-01", "mechanism": "publisher", "action": "duplicate", "target": {"device_ids": ["MON-501"]}, "window": {"start_tick": 13, "duration_ticks": 1}, "selection": {"mode": "all"}, "params": {"copies": 1}, "description": "doublon d'un message modifié"},
+    {"id": "d-jump-502", "catalog_id": "Q-04", "mechanism": "data", "action": "jump", "target": {"device_ids": ["MON-502"], "signals": ["spo2"]}, "window": {"start_tick": 20, "duration_ticks": 2}, "params": {"delta": 30}, "description": "saut de SpO2, borné à 100"},
+    {"id": "t-alter-502", "catalog_id": "S-04", "mechanism": "publisher", "action": "alter", "target": {"device_ids": ["MON-502"]}, "window": {"start_tick": 21, "duration_ticks": 1}, "selection": {"mode": "all"}, "params": {"variant": "wrong_type", "field": "vitals.hr_bpm"}, "description": "altération d'un message modifié : rejeté, valeurs non observables"},
+    {"id": "d-freeze-503", "catalog_id": "Q-03", "mechanism": "data", "action": "freeze", "target": {"device_ids": ["MON-503"], "signals": ["hr", "pulse"]}, "window": {"start_tick": 30, "duration_ticks": 10}, "description": "plateau HR et PULSE, ticks 30 à 39"},
+    {"id": "t-delay-503", "catalog_id": "T-03", "mechanism": "publisher", "action": "delay", "target": {"device_ids": ["MON-503"]}, "window": {"start_tick": 33, "duration_ticks": 1}, "selection": {"mode": "all"}, "params": {"ticks": 3}, "description": "retard d'un message du plateau"},
+    {"id": "d-down-501", "catalog_id": "Q-04", "mechanism": "data", "action": "jump", "target": {"device_ids": ["MON-501"], "signals": ["resp"]}, "window": {"start_tick": 50, "duration_ticks": 1}, "params": {"delta": -40}, "description": "saut de RESP vers le bas, borné à 0"},
+    {"id": "d-freeze-spo2-503", "catalog_id": "Q-03", "mechanism": "data", "action": "freeze", "target": {"device_ids": ["MON-503"], "signals": ["spo2"]}, "window": {"start_tick": 100, "duration_ticks": 20}, "description": "plateau de SpO2, ticks 100 à 119"},
+    {"id": "t-reorder-503", "catalog_id": "T-04", "mechanism": "publisher", "action": "reorder", "target": {"device_ids": ["MON-503"]}, "window": {"start_tick": 105, "duration_ticks": 1}, "selection": {"mode": "all"}, "params": {"after": 1}, "description": "désordre d'un message du plateau"},
+    {"id": "d-null-end-502", "catalog_id": "Q-01", "mechanism": "data", "action": "set_null", "target": {"device_ids": ["MON-502"], "signals": ["hr"]}, "window": {"start_tick": 479, "duration_ticks": 5}, "description": "absence de HR sur les deux derniers ticks"},
+    {"id": "d-jump-end-502", "catalog_id": "Q-04", "mechanism": "data", "action": "jump", "target": {"device_ids": ["MON-502"], "signals": ["pulse"]}, "window": {"start_tick": 479, "duration_ticks": 2}, "params": {"delta": 15}, "description": "saut de PULSE sur les mêmes messages, autre signal"}
+  ]
+}

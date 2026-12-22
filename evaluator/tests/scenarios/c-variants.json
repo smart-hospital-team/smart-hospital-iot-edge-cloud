@@ -1,0 +1,18 @@
+{
+  "scenario_format": 1,
+  "id": "c-variants",
+  "version": "1.0.0",
+  "description": "J2.5.2-C : les neuf variantes d'altération (S-01 à S-08, dont S-08 device_mismatch) sur MON-501, une par tick (2 à 10). Mode synthetic, au moins un patient.",
+  "seed": 20261222,
+  "injections": [
+    {"id": "v0-truncate", "catalog_id": "S-01", "mechanism": "publisher", "action": "alter", "target": {"device_ids": ["MON-501"]}, "window": {"start_tick": 2, "duration_ticks": 1}, "selection": {"mode": "all"}, "params": {"variant": "truncate"}},
+    {"id": "v1-invalid_utf8", "catalog_id": "S-01", "mechanism": "publisher", "action": "alter", "target": {"device_ids": ["MON-501"]}, "window": {"start_tick": 3, "duration_ticks": 1}, "selection": {"mode": "all"}, "params": {"variant": "invalid_utf8"}},
+    {"id": "v2-remove_field", "catalog_id": "S-02", "mechanism": "publisher", "action": "alter", "target": {"device_ids": ["MON-501"]}, "window": {"start_tick": 4, "duration_ticks": 1}, "selection": {"mode": "all"}, "params": {"variant": "remove_field", "field": "vitals"}},
+    {"id": "v3-add_field", "catalog_id": "S-03", "mechanism": "publisher", "action": "alter", "target": {"device_ids": ["MON-501"]}, "window": {"start_tick": 5, "duration_ticks": 1}, "selection": {"mode": "all"}, "params": {"variant": "add_field"}},
+    {"id": "v4-wrong_type", "catalog_id": "S-04", "mechanism": "publisher", "action": "alter", "target": {"device_ids": ["MON-501"]}, "window": {"start_tick": 6, "duration_ticks": 1}, "selection": {"mode": "all"}, "params": {"variant": "wrong_type", "field": "vitals.hr_bpm"}},
+    {"id": "v5-malformed_field", "catalog_id": "S-05", "mechanism": "publisher", "action": "alter", "target": {"device_ids": ["MON-501"]}, "window": {"start_tick": 7, "duration_ticks": 1}, "selection": {"mode": "all"}, "params": {"variant": "malformed_field", "field": "event_time"}},
+    {"id": "v6-unsupported_version", "catalog_id": "S-06", "mechanism": "publisher", "action": "alter", "target": {"device_ids": ["MON-501"]}, "window": {"start_tick": 8, "duration_ticks": 1}, "selection": {"mode": "all"}, "params": {"variant": "unsupported_version"}},
+    {"id": "v7-source_mismatch", "catalog_id": "S-07", "mechanism": "publisher", "action": "alter", "target": {"device_ids": ["MON-501"]}, "window": {"start_tick": 9, "duration_ticks": 1}, "selection": {"mode": "all"}, "params": {"variant": "source_mismatch"}},
+    {"id": "v8-device_mismatch", "catalog_id": "S-08", "mechanism": "publisher", "action": "alter", "target": {"device_ids": ["MON-501"]}, "window": {"start_tick": 10, "duration_ticks": 1}, "selection": {"mode": "all"}, "params": {"variant": "device_mismatch"}}
+  ]
+}

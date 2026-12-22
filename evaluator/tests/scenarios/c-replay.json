@@ -1,0 +1,14 @@
+{
+  "scenario_format": 1,
+  "id": "c-replay",
+  "version": "1.0.0",
+  "description": "J2.5.2-C : injections techniques sur des appareils Replay (MON-001 à MON-003). Mode replay, trois patients (--replay-patients 3).",
+  "seed": 7,
+  "injections": [
+    {"id": "r-drop-001", "catalog_id": "T-02", "mechanism": "publisher", "action": "drop", "target": {"device_ids": ["MON-001"]}, "window": {"start_tick": 0, "duration_ticks": 481}, "selection": {"mode": "every", "n": 120}},
+    {"id": "r-dup-002", "catalog_id": "T-01", "mechanism": "publisher", "action": "duplicate", "target": {"device_ids": ["MON-002"]}, "window": {"start_tick": 7, "duration_ticks": 1}, "selection": {"mode": "all"}, "params": {"copies": 1}},
+    {"id": "r-delay-002", "catalog_id": "T-03", "mechanism": "publisher", "action": "delay", "target": {"device_ids": ["MON-002"]}, "window": {"start_tick": 100, "duration_ticks": 1}, "selection": {"mode": "all"}, "params": {"ticks": 5}},
+    {"id": "r-s08-003", "catalog_id": "S-08", "mechanism": "publisher", "action": "alter", "target": {"device_ids": ["MON-003"]}, "window": {"start_tick": 9, "duration_ticks": 1}, "selection": {"mode": "all"}, "params": {"variant": "device_mismatch"}},
+    {"id": "r-type-003", "catalog_id": "S-04", "mechanism": "publisher", "action": "alter", "target": {"device_ids": ["MON-003"]}, "window": {"start_tick": 200, "duration_ticks": 1}, "selection": {"mode": "all"}, "params": {"variant": "wrong_type", "field": "vitals.spo2_pct"}}
+  ]
+}

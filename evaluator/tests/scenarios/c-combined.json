@@ -1,0 +1,20 @@
+{
+  "scenario_format": 1,
+  "id": "c-combined",
+  "version": "1.0.0",
+  "description": "J2.5.2-C : effets combinés sur un même appareil (perte puis retard ; doublon puis désordre ; altération puis désordre), S-08, retard sans dépassement, pertes tirées par probabilité, altération et perte des deux derniers messages (non détectables). Mode synthetic, trois patients, 481 ticks.",
+  "seed": 20261222,
+  "injections": [
+    {"id": "c-drop-501", "catalog_id": "T-02", "mechanism": "publisher", "action": "drop", "target": {"device_ids": ["MON-501"]}, "window": {"start_tick": 10, "duration_ticks": 1}, "selection": {"mode": "all"}, "description": "perte, suivie d'un retard sur le message suivant"},
+    {"id": "c-delay-501", "catalog_id": "T-03", "mechanism": "publisher", "action": "delay", "target": {"device_ids": ["MON-501"]}, "window": {"start_tick": 11, "duration_ticks": 1}, "selection": {"mode": "all"}, "params": {"ticks": 3}, "description": "retard de trois ticks, juste après une perte"},
+    {"id": "c-dup-501", "catalog_id": "T-01", "mechanism": "publisher", "action": "duplicate", "target": {"device_ids": ["MON-501"]}, "window": {"start_tick": 30, "duration_ticks": 1}, "selection": {"mode": "all"}, "params": {"copies": 2}},
+    {"id": "c-reorder-501", "catalog_id": "T-04", "mechanism": "publisher", "action": "reorder", "target": {"device_ids": ["MON-501"]}, "window": {"start_tick": 31, "duration_ticks": 1}, "selection": {"mode": "all"}, "params": {"after": 1}, "description": "désordre juste après un doublon"},
+    {"id": "c-trunc-502", "catalog_id": "S-01", "mechanism": "publisher", "action": "alter", "target": {"device_ids": ["MON-502"]}, "window": {"start_tick": 20, "duration_ticks": 1}, "selection": {"mode": "all"}, "params": {"variant": "truncate"}},
+    {"id": "c-reorder-502", "catalog_id": "T-04", "mechanism": "publisher", "action": "reorder", "target": {"device_ids": ["MON-502"]}, "window": {"start_tick": 21, "duration_ticks": 1}, "selection": {"mode": "all"}, "params": {"after": 2}, "description": "désordre juste après une altération"},
+    {"id": "c-s08-502", "catalog_id": "S-08", "mechanism": "publisher", "action": "alter", "target": {"device_ids": ["MON-502"]}, "window": {"start_tick": 40, "duration_ticks": 1}, "selection": {"mode": "all"}, "params": {"variant": "device_mismatch"}},
+    {"id": "c-delay1-503", "catalog_id": "T-03", "mechanism": "publisher", "action": "delay", "target": {"device_ids": ["MON-503"]}, "window": {"start_tick": 100, "duration_ticks": 1}, "selection": {"mode": "all"}, "params": {"ticks": 1}, "description": "retard d'un tick : ordre inchangé, non détectable sans seuil"},
+    {"id": "c-prob-503", "catalog_id": "T-02", "mechanism": "publisher", "action": "drop", "target": {"device_ids": ["MON-503"]}, "window": {"start_tick": 200, "duration_ticks": 100}, "selection": {"mode": "probability", "p": 0.05}},
+    {"id": "c-alter-final-503", "catalog_id": "S-02", "mechanism": "publisher", "action": "alter", "target": {"device_ids": ["MON-503"]}, "window": {"start_tick": 479, "duration_ticks": 1}, "selection": {"mode": "all"}, "params": {"variant": "remove_field", "field": "vitals"}, "description": "avant-dernier message altéré"},
+    {"id": "c-drop-final-503", "catalog_id": "T-02", "mechanism": "publisher", "action": "drop", "target": {"device_ids": ["MON-503"]}, "window": {"start_tick": 480, "duration_ticks": 1}, "selection": {"mode": "all"}, "description": "dernier message perdu : non détectable"}
+  ]
+}
