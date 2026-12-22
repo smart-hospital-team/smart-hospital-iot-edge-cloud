@@ -309,7 +309,7 @@ class ContractV1Test(unittest.TestCase):
     def test_decision_log_ids_unique_and_contiguous(self):
         # D100 et suivants ont trois chiffres (J2.4.1-B) : le motif accepte 2 ou 3 chiffres.
         ids = re.findall(r"^\| (D\d{2,3}) \|", DECISION_LOG.read_text(encoding="utf-8"), flags=re.M)
-        self.assertEqual(ids, [f"D{n:02d}" for n in range(1, 117)])
+        self.assertEqual(ids, [f"D{n:02d}" for n in range(1, 178)])
 
 
 if __name__ == "__main__":

@@ -6,6 +6,7 @@ l'appelant. Le contrat V1 (docs/contrat_json_v1.md) est archivé : il n'est plus
 from __future__ import annotations
 
 import json
+import re
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -21,7 +22,7 @@ SOURCE_FILE = "Numerics.csv"
 
 # D90 : source discriminée par source.kind.
 SOURCE_KIND_REPLAY = "replay"
-SOURCE_KIND_SYNTHETIC = "synthetic"      # variante du contrat ; aucun générateur avant J2.4.3
+SOURCE_KIND_SYNTHETIC = "synthetic"      # variante du contrat ; messages construits par build_synthetic_message
 SYNTHETIC_GENERATOR = "smart-hospital-synthetic"
 
 # D42 : constante fixe = uuid5(NAMESPACE_URL, "urn:smart-hospital:message-id"). Ne jamais régénérer.
@@ -128,6 +129,53 @@ def build_message(ctx: RunContext, device_id: str, sample: SourceSample, sequenc
             "line": sample.line,
             "time_s": sample.time_s,
             "sample_index": sample.sample_index,
+        },
+        "simulation": {"tick": tick, "speed": float(ctx.speed)},
+    }
+
+
+GENERATOR_VERSION_RE = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")   # x.y.z (D90)
+_VITALS_FIELDS = (("hr_bpm", "hr"), ("pulse_bpm", "pulse"), ("resp_rpm", "resp"), ("spo2_pct", "spo2"))
+
+
+def _require_counter(name: str, value) -> None:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError(f"{name} doit être un entier >= 0 : {value!r}")
+
+
+def build_synthetic_message(ctx: RunContext, device_id: str, patient_id: str, vitals, sequence: int, *,
+                            tick: int, sent_time: datetime, generator_version: str) -> dict:
+    """Message Synthetic 2.0.0 (D122) ; l'ordre des clés suit le contrat (§ 9.5). build_message est inchangé.
+
+    vitals : objet doté des attributs hr, pulse, resp et spo2 (entier ou None), par exemple SyntheticVitals.
+    generator_version est fourni par l'appelant (simulator.synthetic.GENERATOR_VERSION) : contract ne dépend
+    pas du générateur. Seuls les champs du contrat 2.0.0 sont émis ; la source ne contient aucun champ BIDMC.
+    """
+    _require_counter("tick", tick)
+    _require_counter("sequence", sequence)
+    if not isinstance(generator_version, str) or not GENERATOR_VERSION_RE.match(generator_version):
+        raise ValueError(f"generator_version doit suivre le format x.y.z : {generator_version!r}")
+    values = {}
+    for key, attr in _VITALS_FIELDS:
+        value = getattr(vitals, attr)
+        if value is not None and (isinstance(value, bool) or not isinstance(value, int)):
+            raise ValueError(f"vitals.{attr} doit être un entier ou None : {value!r}")
+        values[key] = value
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "message_type": MESSAGE_TYPE,
+        "message_id": message_id(ctx.run_id, device_id, sequence),
+        "run_id": ctx.run_id,
+        "device_id": device_id,
+        "patient_id": patient_id,
+        "sequence": sequence,
+        "event_time": format_utc_ms(event_time(ctx.replay_start, tick)),
+        "sent_time": format_utc_ms(truncate_to_ms(sent_time)),
+        "vitals": values,
+        "source": {
+            "kind": SOURCE_KIND_SYNTHETIC,
+            "generator": SYNTHETIC_GENERATOR,
+            "generator_version": generator_version,
         },
         "simulation": {"tick": tick, "speed": float(ctx.speed)},
     }

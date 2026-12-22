@@ -1,0 +1,7 @@
+# Dépendances d'exécution du composant Edge (D150, D151), distinctes de celles du simulateur (D63).
+# jsonschema valide les messages à l'exécution avec le schéma partagé schemas/vital_signs_v2.schema.json.
+# Version épinglée : la même que celle avec laquelle les tests du contrat sont exécutés (requirements-dev.txt).
+jsonschema==4.26.0
+# J2.5.1-C : abonné MQTT (D159). Même version que celle utilisée par le simulateur dans .venv (requirements.txt
+# accepte >=2.1,<3) ; épinglée pour l'Edge. 2.2.0 fournit Client(manual_ack=True) et Client.ack(mid, qos).
+paho-mqtt==2.2.0

@@ -8,7 +8,7 @@
 | **Périmètre** | messages publiés par le simulateur IoT sur Mosquitto et consommés par l'Edge, pour les trois modes : **Replay**, **Synthetic** et **Hybrid** |
 | **Schéma de référence** | [`schemas/vital_signs_v2.schema.json`](../schemas/vital_signs_v2.schema.json) (JSON Schema Draft 2020-12, `$id` `urn:smart-hospital:schema:vital-signs:2.0.0`) |
 | **Remplace** | le contrat V1 [`docs/contrat_json_v1.md`](contrat_json_v1.md), **archivé** : conservé comme référence historique et de non-régression, il n'est plus émis (D89) |
-| **Mise en œuvre** | variante Replay émise par le simulateur depuis J2.4.1-A (version 0.3.0), en passage unique ; boucle Replay : J2.4.1-B ; variante Synthetic définie ici, générateur prévu en J2.4.3 |
+| **Mise en œuvre** | variante Replay émise par le simulateur depuis J2.4.1-A (version 0.3.0), en passage unique ; boucle Replay : J2.4.1-B (0.4.0) ; variante Synthetic émise depuis J2.4.3 (`--mode synthetic`, simulateur 0.6.0, générateur `smart-hospital-synthetic` 1.0.0) ; les deux variantes émises dans un même run depuis J2.4.4 (`--mode hybrid`, simulateur 0.7.0, D132 à D136). Simulateur actuel : **0.7.0**, modes Replay, Synthetic et Hybrid ; contrat inchangé |
 
 Le fichier `schemas/vital_signs_v2.schema.json` **fait foi**. La copie du schéma reproduite en section 10 lui est identique, ce que vérifie un test automatisé (`tests/test_contract_v2.py`).
 
@@ -35,8 +35,9 @@ Le fichier `schemas/vital_signs_v2.schema.json` **fait foi**. La copie du schém
 
 | Élément | Règle | Décision |
 |---|---|---|
-| Topic MQTT, vitesse 1.0 | `smart-hospital/v2/devices/{device_id}/vitals` | D92 |
+| Topic MQTT, vitesse 1.0, sans scénario | `smart-hospital/v2/devices/{device_id}/vitals` | D92 |
 | Topic MQTT, toute autre vitesse (tests isolés) | `smart-hospital-test/v2/devices/{device_id}/vitals` | D69, D72, D92 |
+| Topic MQTT, run avec scénario, à **toute** vitesse, 1.0 comprise (tests isolés) | `smart-hospital-test/v2/devices/{device_id}/vitals` | D146, D162 |
 | Abonnement de l'Edge de production | **exclusivement** `smart-hospital/v2/devices/+/vitals` | D92 |
 | Segment de version du topic | égal à la **version majeure** du contrat (`v2`) | D92 |
 | Topic selon la provenance | aucun : Replay et Synthetic partagent la même structure de topic | D92 |
@@ -181,7 +182,7 @@ event_time = replay_start + simulation.tick secondes
 ### 5.5 Vitesse (`simulation.speed`, D45)
 
 - `simulation.speed = 1.0` est la **vitesse normale**, dans tous les modes : `event_time` et `sent_time` restent alors proches.
-- Une vitesse différente de 1.0 est réservée à des **tests isolés**, publiés sous `smart-hospital-test/` (D69, D72). Comme l'intervalle de 1 s entre deux ticks est conservé, `event_time` prend de l'avance sur l'heure réelle : à ×10, après 48 s réelles, il est environ 432 s dans le futur.
+- Une vitesse différente de 1.0 est réservée à des **tests isolés**, publiés sous `smart-hospital-test/` (D69, D72). Un run avec scénario est lui aussi un test isolé, publié sous `smart-hospital-test/` quelle que soit sa vitesse (D146, D162). Cette précision documentaire ne change ni le schéma ni la version 2.0.0. Comme l'intervalle de 1 s entre deux ticks est conservé, `event_time` prend de l'avance sur l'heure réelle : à ×10, après 48 s réelles, il est environ 432 s dans le futur.
 - **Ces flux ne doivent jamais être envoyés vers Kafka.**
 
 ---
@@ -356,7 +357,7 @@ La source ne contient aucun champ BIDMC. Les mesures sont illustratives.
 
 ### 9.6 Hybrid : deux messages du même tick (tick 120)
 
-Dans un run Hybrid, les messages Replay et Synthetic suivent le **même** contrat (D89, D87). Ils partagent le même `run_id`, le même tick et le même `event_time`, sur des appareils distincts, et seul `source.kind` les distingue. Dans un tick, les flux Replay sont émis avant les flux Synthetic (P28, proposée). Le premier message est exact (ligne 122 : `Patient_1,120,92,,22,`) ; les mesures du second sont illustratives.
+Dans un run Hybrid, les messages Replay et Synthetic suivent le **même** contrat (D89, D87). Ils partagent le même `run_id`, le même tick et le même `event_time`, sur des appareils distincts, et seul `source.kind` les distingue. Dans un tick, les flux Replay sont émis avant les flux Synthetic (D134). Le premier message est exact (ligne 122 : `Patient_1,120,92,,22,`) ; les mesures du second sont illustratives.
 
 ```json
 {

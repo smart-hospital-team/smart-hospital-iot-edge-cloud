@@ -117,7 +117,7 @@ class CliLoopTest(unittest.TestCase):
                                             "max_ticks": None, "loops_completed": 2})
         self.assertEqual(manifest["termination"]["cause"], CAUSE_PLAN_COMPLETED)
         self.assertEqual(manifest["expected_messages_total"], 50_986)
-        self.assertEqual(manifest["simulator_version"], "0.5.0")   # D115 (0.4.0 en J2.4.1-B)
+        self.assertEqual(manifest["simulator_version"], "0.10.0")  # J2.5.2-D (0.9.0 en J2.5.2-B, 0.8.0 en J2.5.2-A, 0.7.0 en J2.4.4-D, 0.6.0 en J2.4.3, 0.5.0 en J2.4.2, 0.4.0 en J2.4.1-B)
         self.assertIsNone(manifest["limits"])                              # JSONL : protection sans objet
         self.assertEqual(manifest["liveness"]["lock_file"], f"{manifest['run_id']}.lock")
         self.assert_no_lock()

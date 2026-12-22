@@ -56,7 +56,7 @@ class CliSelectionTest(unittest.TestCase):
         self.assertEqual((manifest["status"], manifest["expected_messages_total"]), ("completed", 2_405))
         self.assertEqual(set(manifest["expected_messages_per_device"]), devices)
         self.assertEqual(manifest["source"]["sha256"], AUDITED_SOURCE_SHA256)      # fichier complet
-        self.assertEqual(manifest["simulator_version"], "0.5.0")                    # D115
+        self.assertEqual(manifest["simulator_version"], "0.10.0")                   # J2.5.2-D (0.9.0 en J2.5.2-B, 0.8.0 en J2.5.2-A, 0.7.0 en J2.4.4-D)
         self.assertEqual(list(self.runs.glob("*.lock")), [])
 
     # -- T-SEL-04 : entrées invalides, code 2, rien de publié --------------------------------------

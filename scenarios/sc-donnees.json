@@ -1,0 +1,22 @@
+{
+  "scenario_format": 1,
+  "id": "sc-donnees",
+  "version": "1.0.0",
+  "description": "Les trois scénarios de données du périmètre initial (J2.5.0, § 6.3 ; D143, D174), sur les appareils Synthetic MON-501 à MON-503 : modes synthetic ou hybrid, avec au moins trois patients synthétiques et au moins 70 ticks. Données de simulation logicielle, non cliniques.",
+  "seed": 20261222,
+  "injections": [
+    {"id": "sc-d01-absences", "catalog_id": "Q-01", "mechanism": "data", "action": "set_null",
+     "target": {"device_ids": ["MON-501"], "signals": ["pulse", "spo2"]}, "window": {"start_tick": 20, "duration_ticks": 10},
+     "expected": {"edge_status": "accepted", "edge_detection": "none", "qualified_in": "silver"},
+     "description": "SC-D01 : absences en blocs, capteur partagé (PULSE et SpO2 ensemble), 10 ticks"},
+    {"id": "sc-d02-plateau", "catalog_id": "Q-03", "mechanism": "data", "action": "freeze",
+     "target": {"device_ids": ["MON-502"], "signals": ["resp"]}, "window": {"start_tick": 40, "duration_ticks": 30},
+     "expected": {"edge_status": "accepted", "edge_detection": "none", "qualified_in": "silver"},
+     "description": "SC-D02 : plateau (capteur figé), RESP figée à sa valeur du tick 40 pendant 30 ticks"},
+    {"id": "sc-d03-saut", "catalog_id": "Q-04", "mechanism": "data", "action": "jump",
+     "target": {"device_ids": ["MON-503"], "signals": ["hr"]}, "window": {"start_tick": 60, "duration_ticks": 1},
+     "params": {"delta": 25},
+     "expected": {"edge_status": "accepted", "edge_detection": "none", "qualified_in": "silver"},
+     "description": "SC-D03 : saut brutal (artefact), HR + 25 bpm pendant 1 s"}
+  ]
+}

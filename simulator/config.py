@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from simulator.selection import SelectionError, parse_patient_ids
+from simulator.synthetic import SyntheticError, validate_count, validate_seed
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -38,6 +39,13 @@ CHECKPOINT_INTERVAL_S = 60.0      # D104 : points de contrôle du manifeste (sec
 OUTPUT_JSONL = "jsonl"
 OUTPUT_MQTT = "mqtt"
 
+# J2.4.3-C (D126) : source des données. Mêmes valeurs que manifest.MODE_REPLAY, MODE_SYNTHETIC (D123) et
+# MODE_HYBRID (D135) ; elles sont redéfinies ici car manifest importe config.
+MODE_REPLAY = "replay"
+MODE_SYNTHETIC = "synthetic"
+MODE_HYBRID = "hybrid"                    # J2.4.4-B (D133) : Replay et Synthetic dans le même run
+MODES = (MODE_REPLAY, MODE_SYNTHETIC, MODE_HYBRID)
+
 
 class ConfigError(ValueError):
     """Configuration invalide : le simulateur ne démarre pas."""
@@ -45,7 +53,7 @@ class ConfigError(ValueError):
 
 @dataclass(frozen=True)
 class SimulatorConfig:
-    source_path: Path = DEFAULT_SOURCE
+    source_path: Path | None = None           # D127 : None = défaut (Numerics.csv) en Replay ; interdit en Synthetic
     reference_dir: Path = DEFAULT_REFERENCE_DIR
     runs_dir: Path = DEFAULT_RUNS_DIR
     output_mode: str = OUTPUT_JSONL           # JSONL par défaut (D67) : MQTT seulement sur demande
@@ -64,8 +72,13 @@ class SimulatorConfig:
     max_disconnected_s: float = DEFAULT_MAX_DISCONNECTED_S  # D101 ; sans effet en JSONL
     replay_patients: int | None = None                # D108 : les N premiers patients (ordre numérique)
     replay_patient_ids: tuple[str, ...] | None = None  # D108, D109 : liste explicite, normalisée ici
+    mode: str = MODE_REPLAY                           # D126
+    synthetic_patients: int | None = None             # D126, D133 : obligatoire en Synthetic et en Hybrid (1 à 499)
+    synthetic_seed: int | None = None                 # D126, D128 : None = graine tirée par la CLI
+    scenario_path: Path | None = None                 # D161 : --scenario ; None = run ordinaire, inchangé
 
     def __post_init__(self) -> None:
+        self._check_mode()
         if not isinstance(self.speed, (int, float)) or not math.isfinite(self.speed) or self.speed <= 0:
             raise ConfigError(f"speed doit être un nombre fini > 0 (reçu : {self.speed!r})")
         object.__setattr__(self, "speed", float(self.speed))
@@ -108,8 +121,61 @@ class SimulatorConfig:
             except SelectionError as exc:
                 raise ConfigError(str(exc)) from None
             object.__setattr__(self, "replay_patient_ids", ids)
+        if self.scenario_path is not None and self.loops is None:
+            # D161 : un run avec scénario est fini (vérité terrain bornée), en JSONL comme en MQTT.
+            raise ConfigError("--scenario exige un run fini (--loops N) : boucle infinie refusée avec un "
+                              "scénario (D161)")
+
+    def _check_mode(self) -> None:
+        """D126, D127 : mode, options du mode Synthetic et incompatibilités, avant toute lecture de fichier.
+
+        D133 (J2.4.4-B) : en Hybrid, les options Replay suivent les règles du mode Replay (source résolue par
+        défaut, sélection, dérogation SHA-256) et les options Synthetic celles du mode Synthetic."""
+        if self.mode not in MODES:
+            raise ConfigError(f"mode inconnu : {self.mode!r} (attendu : {', '.join(MODES)})")
+        if self.mode == MODE_HYBRID:
+            if self.source_path is None:
+                object.__setattr__(self, "source_path", DEFAULT_SOURCE)    # comme en Replay
+            self._check_synthetic_options()
+            return
+        if self.mode == MODE_REPLAY:
+            for option, value in (("--synthetic-patients", self.synthetic_patients),
+                                  ("--synthetic-seed", self.synthetic_seed)):
+                if value is not None:
+                    raise ConfigError(f"{option} n'est valable qu'avec --mode {MODE_SYNTHETIC} ou {MODE_HYBRID}")
+            if self.source_path is None:
+                object.__setattr__(self, "source_path", DEFAULT_SOURCE)    # comportement historique
+            return
+        refused = [option for option, given in (("--source", self.source_path is not None),
+                                                ("--allow-source-mismatch", self.allow_source_mismatch),
+                                                ("--replay-patients", self.replay_patients is not None),
+                                                ("--replay-patient-ids", self.replay_patient_ids is not None))
+                   if given]
+        if refused:
+            raise ConfigError(f"{', '.join(refused)} : sans objet en mode {MODE_SYNTHETIC} (aucune lecture de "
+                              "Numerics.csv, D127)")
+        self._check_synthetic_options()
+
+    def _check_synthetic_options(self) -> None:
+        """D126, D133 : --synthetic-patients obligatoire (1 à 499), --synthetic-seed facultative (0 à 2^53 - 1)."""
+        if self.synthetic_patients is None:
+            raise ConfigError(f"--synthetic-patients est obligatoire avec --mode {self.mode} (1 à 499)")
+        try:
+            validate_count(self.synthetic_patients)
+        except SyntheticError as exc:
+            raise ConfigError(f"--synthetic-patients : {exc}") from None
+        if self.synthetic_seed is not None:
+            try:
+                validate_seed(self.synthetic_seed)
+            except SyntheticError as exc:
+                raise ConfigError(f"--synthetic-seed : {exc}") from None
+
+    @property
+    def scenario_active(self) -> bool:
+        return self.scenario_path is not None
 
     @property
     def test_mode(self) -> bool:
-        """Isolation D69 : toute vitesse différente de 1.0 est un flux de test."""
-        return self.speed != NORMAL_SPEED
+        """Isolation D69 et D146 (D162) : toute vitesse différente de 1.0 est un flux de test, et tout run avec
+        scénario aussi, quelle que soit sa vitesse. Sans scénario, la règle historique est inchangée."""
+        return self.speed != NORMAL_SPEED or self.scenario_active

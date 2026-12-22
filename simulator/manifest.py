@@ -6,7 +6,13 @@ de contrôle (D104). Son transport vers l'Edge n'est pas encore conçu (D55).
 
 Additivité stricte (D100) : aucune clé existante ne change de forme ; les informations de J2.4.1-B
 sont dans de nouveaux éléments (updated_at, plan, termination, limits, liveness, stats.protection,
-stats.clock) ; J2.4.2 ajoute replay_selection (D113).
+stats.clock) ; J2.4.2 ajoute replay_selection (D113). J2.4.3 (D123) : mode "replay" ou "synthetic" ;
+en Synthetic, source et replay_selection valent null et le bloc synthetic décrit le générateur ; en
+Replay, le seul ajout est synthetic = null (dernière clé), les autres clés et valeurs sont inchangées.
+J2.4.4 (D135) : mode "hybrid" ; source, replay_selection et synthetic sont tous renseignés ; aucune
+clé nouvelle, les manifestes Replay et Synthetic restent inchangés.
+J2.5.2-A (D148, D164) : clé « scenario », en dernière position, SEULEMENT si un scénario est actif. Un run
+ordinaire n'a ni clé « scenario » ni « scenario: null » : son manifeste est inchangé.
 
 Verrou de vivacité (D103) : runs/<run_id>.lock, tenu pendant le run ; classify_run() reconnaît, en
 lecture seule, un run actif, terminé, orphelin ou indéterminé. Le statut "abandoned" est réservé :
@@ -14,6 +20,7 @@ le simulateur ne l'écrit jamais.
 """
 from __future__ import annotations
 
+import copy
 import json
 import os
 from dataclasses import dataclass, field
@@ -23,6 +30,10 @@ from pathlib import Path
 from simulator import SIMULATOR_VERSION
 from simulator.config import DEFAULT_SKEW_WARNING_MS
 from simulator.contract import SCHEMA_VERSION, SOURCE_DATASET, SOURCE_FILE, format_utc_ms
+
+MODE_REPLAY = "replay"
+MODE_SYNTHETIC = "synthetic"    # D123
+MODE_HYBRID = "hybrid"          # D135 : Replay et Synthetic dans le même run
 
 STATUS_RUNNING = "running"
 STATUS_COMPLETED = "completed"
@@ -142,10 +153,10 @@ class RunManifest:
     speed: float
     test_mode: bool
     topic_root: str
-    source_sha256: str
-    expected_source_sha256: str
-    source_sha256_matches_expected: bool
-    source_sha256_mismatch_accepted: bool
+    source_sha256: str | None                   # None en mode Synthetic (aucune source lue, D123)
+    expected_source_sha256: str | None
+    source_sha256_matches_expected: bool | None
+    source_sha256_mismatch_accepted: bool | None
     expected_messages_per_device: dict[str, int] | None   # None : run infini en cours (D100)
     publisher: dict
     started_at: datetime
@@ -160,7 +171,13 @@ class RunManifest:
     limits: dict | None = None            # max_pending, max_disconnected_s, flush_timeout_s ; None sans protection
     liveness: dict = field(default_factory=dict)      # lock_file, pid, checkpoint_interval_s
     # J2.4.2 (D113), élément additif toujours présent : strategy, requested, patient_ids, device_ids, count.
-    replay_selection: dict = field(default_factory=dict)
+    # None en mode Synthetic (D123, amende D113 : la clé reste présente).
+    replay_selection: dict | None = field(default_factory=dict)
+    # J2.4.3 (D123) : mode du run et description du générateur (None en Replay).
+    mode: str = MODE_REPLAY
+    synthetic: dict | None = None
+    # J2.5.2-A (D148, D164) : bloc du scénario actif ; None = run ordinaire, et aucune clé n'est écrite.
+    scenario: dict | None = None
 
     @property
     def expected_messages_total(self) -> int | None:
@@ -170,9 +187,9 @@ class RunManifest:
 
     def to_dict(self) -> dict:
         s = self.stats
-        return {
+        d = {
             "run_id": self.run_id,
-            "mode": "replay",
+            "mode": self.mode,
             "status": self.status,
             "incomplete_reasons": list(self.incomplete_reasons),
             "schema_version": SCHEMA_VERSION,
@@ -187,7 +204,7 @@ class RunManifest:
                 "expected_sha256": self.expected_source_sha256,
                 "sha256_matches_expected": self.source_sha256_matches_expected,
                 "sha256_mismatch_accepted": self.source_sha256_mismatch_accepted,
-            },
+            } if self.mode in (MODE_REPLAY, MODE_HYBRID) else None,          # D123, D135 : dès qu'il y a du Replay
             "expected_messages_total": self.expected_messages_total,
             "expected_messages_per_device": (dict(self.expected_messages_per_device)
                                              if self.expected_messages_per_device is not None else None),
@@ -214,8 +231,12 @@ class RunManifest:
             "termination": dict(self.termination) if self.termination is not None else None,
             "limits": dict(self.limits) if self.limits is not None else None,
             "liveness": dict(self.liveness),
-            "replay_selection": dict(self.replay_selection),
+            "replay_selection": dict(self.replay_selection) if self.replay_selection is not None else None,
+            "synthetic": copy.deepcopy(self.synthetic),
         }
+        if self.scenario is not None:          # D148 : exception explicite à « clé toujours présente »
+            d["scenario"] = copy.deepcopy(self.scenario)
+        return d
 
 
 def manifest_path(runs_dir: Path, run_id: str) -> Path:

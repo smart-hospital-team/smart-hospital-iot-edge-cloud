@@ -17,11 +17,15 @@ Si SMART_HOSPITAL_MQTT_IT=1 et que Mosquitto est injoignable sur 127.0.0.1:1883,
 - J2.4.1-B (Replay Loop) : M-01, M-02, M-05 et M-06 du plan de test, à la fin ; M-05 lance la CLI en
   sous-processus et l'arrête par un vrai signal (CTRL_BREAK_EVENT sous Windows, SIGINT sous POSIX) ;
   M-06 arrête le broker pour déclencher la protection contre l'accumulation (D101).
+- J2.4.4-C (Hybrid) : M-03, run Hybrid 53 + 7 publié sur le broker réel, après le rejeu complet.
+- J2.4.5-B3 : M-09, boucle infinie Synthetic arrêtée par un vrai SIGTERM externe (POSIX seulement, après M-05).
+- J2.4.5-C : M-08, mode Synthetic seul (7 patients, graine 42, vitesse 10) sur le broker réel, après M-03.
 """
 from __future__ import annotations
 
 import json
 import os
+import re
 import signal
 import socket
 import subprocess
@@ -32,6 +36,7 @@ import time
 import unittest
 import uuid
 from collections import Counter, defaultdict
+from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
@@ -538,6 +543,155 @@ class FullReplayTest(IntegrationCase):
 
 @unittest.skipUnless(ENABLED, SKIP_REASON)
 @unittest.skipUnless(support.RAW_AVAILABLE, support.SKIP_RAW)
+class HybridReplayTest(IntegrationCase):
+    """M-03 (J2.4.4-C, D134, D136) : run Hybrid 53 + 7 publié sur le broker réel."""
+
+    def test_hybrid_53_replay_plus_7_synthetic(self):
+        total = 60 * 481
+        test_sub = self.subscriber([TEST_FILTER])
+        prod_sub = self.subscriber([EDGE_FILTER, PRODUCTION_ROOT_FILTER])
+        t0 = time.monotonic()
+        code, manifest, tee = run_cli(self.runs, "--mode", "hybrid", "--synthetic-patients", "7", "--synthetic-seed",
+                                      "42", "--speed", "100", "--flush-timeout", "60")
+        run_s = time.monotonic() - t0
+        self.assertEqual(code, EXIT_OK)
+        self.assertEqual((manifest["mode"], manifest["status"], manifest["incomplete_reasons"]), ("hybrid", "completed", []))
+        self.assertEqual(manifest["expected_messages_total"], total)
+        self.assertEqual((manifest["replay_selection"]["count"], manifest["synthetic"]["patients_count"],
+                          manifest["synthetic"]["seed"]), (53, 7, 42))
+        st = manifest["stats"]
+        self.assertEqual((st["messages_published"], st["messages_acknowledged"], st["messages_pending"],
+                          st["messages_failed"]), (total, total, 0, 0))
+        self.assertEqual(st["mqtt"], NO_RECONNECT)
+        self.assert_clean_end_of_run(tee, total)
+
+        test_sub.wait_quiet(total, timeout=60)
+        received = test_sub.snapshot()
+        a = analyse(received, tee.sent, manifest["run_id"])
+        self.assertEqual((a["sent"], a["unique"], a["missing"], a["unexpected"], a["bytes_mismatch"]),
+                         (total, total, 0, 0, 0))
+        self.assertEqual((a["duplicates"], a["qos"], a["retain"]), (0, [1], [False]))
+        validator = support.schema_validator()
+        sequences, kinds = defaultdict(list), Counter()
+        for topic, payload, *_ in received:
+            msg = json.loads(payload)
+            self.assertEqual(list(validator.iter_errors(msg)), [])
+            self.assertEqual(topic, f"smart-hospital-test/v2/devices/{msg['device_id']}/vitals")
+            sequences[msg["device_id"]].append(msg["sequence"])
+            kinds[msg["source"]["kind"]] += 1
+        self.assertEqual(len(sequences), 60)
+        self.assertEqual(kinds, {"replay": 53 * 481, "synthetic": 7 * 481})
+        self.assertTrue(all(s == list(range(481)) for s in sequences.values()))
+        self.assertEqual(prod_sub.count(), 0)
+        report("Hybrid 53 + 7 (vitesse 100)", {**a, "run_s": round(run_s, 2), "kinds": dict(kinds),
+                                               "manifest_stats_mqtt": st["mqtt"],
+                                               "max_pending_observed": st["protection"]["max_pending_observed"]})
+
+
+@unittest.skipUnless(ENABLED, SKIP_REASON)
+class SyntheticOnlyTest(IntegrationCase):
+    """M-08 (J2.4.5-C, D141) : mode Synthetic seul (7 patients, graine 42, vitesse 10, un passage) publié sur le
+    broker réel. Sans data/raw (D127). Reproductibilité : comparaison avec un run JSONL de référence, sans seconde
+    campagne MQTT."""
+
+    K = 7
+    TICKS = 481
+
+    def test_synthetic_7_patients_seed_42(self):                              # M-08
+        from simulator.contract import event_time, format_utc_ms, message_id, parse_utc_ms
+        from simulator.manifest import RUN_TERMINATED, classify_run
+
+        total = self.K * self.TICKS
+        devices = [f"MON-{500 + k}" for k in range(1, self.K + 1)]
+        patients = {f"MON-{500 + k}": f"Patient_{1000 + k}" for k in range(1, self.K + 1)}
+        test_sub = self.subscriber([TEST_FILTER])
+        prod_sub = self.subscriber([EDGE_FILTER, PRODUCTION_ROOT_FILTER])
+        threads_before = paho_threads()
+        t0 = time.monotonic()
+        code, manifest, tee = run_cli(self.runs, "--mode", "synthetic", "--synthetic-patients", str(self.K),
+                                      "--synthetic-seed", "42", "--speed", "10", "--loops", "1")
+        run_s = time.monotonic() - t0
+
+        # D. Manifeste et fin de run.
+        self.assertEqual(code, EXIT_OK)
+        self.assertEqual((manifest["mode"], manifest["status"], manifest["incomplete_reasons"]),
+                         ("synthetic", "completed", []))
+        self.assertEqual(manifest["termination"], {"cause": "plan_completed", "signal": None, "error": None})
+        self.assertEqual((manifest["source"], manifest["replay_selection"]), (None, None))
+        self.assertEqual((manifest["synthetic"]["seed"], manifest["synthetic"]["seed_origin"],
+                          manifest["synthetic"]["patients_count"]), (42, "user", self.K))
+        self.assertEqual((manifest["synthetic"]["generator"], manifest["synthetic"]["generator_version"]),
+                         ("smart-hospital-synthetic", "1.0.0"))
+        self.assertEqual(manifest["plan"]["loops_requested"], 1)
+        st = manifest["stats"]
+        self.assertEqual((st["ticks_started"], st["ticks_completed"]), (self.TICKS, self.TICKS))
+        self.assertEqual(manifest["expected_messages_per_device"], {d: self.TICKS for d in devices})
+        self.assertEqual(st["messages_published_per_device"], {d: self.TICKS for d in devices})
+        self.assertEqual(manifest["expected_messages_total"], total)
+        self.assertEqual((st["messages_published"], st["messages_acknowledged"], st["messages_pending"],
+                          st["messages_failed"]), (total, total, 0, 0))
+        self.assertEqual(st["mqtt"], NO_RECONNECT)
+        self.assert_clean_end_of_run(tee, total)                              # accusés attendus, PUIS fermeture
+        self.assertEqual(paho_threads() - threads_before, set())              # fil réseau du simulateur arrêté
+        self.assertEqual(list(self.runs.glob("*.lock")), [])                  # verrou supprimé (D103)
+        self.assertEqual(classify_run(self.runs, manifest["run_id"]), RUN_TERMINATED)
+
+        # A. Quantité et intégrité ; C. MQTT (QoS, retain, topics, aucune publication en production).
+        test_sub.wait_quiet(total, timeout=60)
+        received = test_sub.snapshot()
+        a = analyse(received, tee.sent, manifest["run_id"])
+        self.assertEqual((a["sent"], a["received"], a["unique"], a["missing"], a["unexpected"], a["bytes_mismatch"]),
+                         (total, total, total, 0, 0, 0))
+        self.assertEqual((a["duplicates"], a["qos"], a["retain"], a["topic_roots"]),
+                         (0, [1], [False], {"smart-hospital-test": total}))
+        self.assertTrue(all((t.split("/")[0], q, r) == ("smart-hospital-test", 1, False) for t, _, q, r in tee.sent))
+        self.assertEqual(prod_sub.count(), 0)
+
+        # B. Contrat 2.0.0, message par message.
+        validator = support.schema_validator()
+        replay_start = parse_utc_ms(manifest["replay_start"])
+        sequences, mine = {d: [] for d in devices}, []
+        for topic, payload, *_ in received:
+            msg = json.loads(payload)
+            if msg.get("run_id") != manifest["run_id"]:
+                continue
+            mine.append(msg)
+            self.assertEqual(list(validator.iter_errors(msg)), [])
+            self.assertEqual(topic, f"smart-hospital-test/v2/devices/{msg['device_id']}/vitals")
+            self.assertEqual(msg["source"], {"kind": "synthetic", "generator": "smart-hospital-synthetic",
+                                             "generator_version": "1.0.0"})
+            self.assertEqual(msg["patient_id"], patients[msg["device_id"]])
+            self.assertEqual(msg["message_id"], message_id(manifest["run_id"], msg["device_id"], msg["sequence"]))
+            self.assertEqual(msg["simulation"], {"tick": msg["sequence"], "speed": 10.0})   # D121 : sequence = tick
+            self.assertEqual(msg["event_time"], format_utc_ms(event_time(replay_start, msg["simulation"]["tick"])))
+            parse_utc_ms(msg["sent_time"])
+            sequences[msg["device_id"]].append(msg["sequence"])
+        self.assertTrue(all(s == list(range(self.TICKS)) for s in sequences.values()))  # ordre de réception
+
+        # C3. Reproductibilité : run JSONL de référence (mêmes paramètres fonctionnels, vitesse 1000).
+        ref_runs = Path(self._tmp.name) / "ref_runs"
+        ref_code = main(["--runs-dir", str(ref_runs), "--log-level", "WARNING", "--output-mode", "jsonl",
+                         "--mode", "synthetic", "--synthetic-patients", str(self.K), "--synthetic-seed", "42",
+                         "--speed", "1000", "--loops", "1"])
+        self.assertEqual(ref_code, EXIT_OK)
+        (ref_path,) = ref_runs.glob("*.messages.jsonl")
+        reference = [json.loads(line)["payload"] for line in ref_path.read_bytes().splitlines()]
+
+        def deterministic(m: dict) -> tuple:
+            return (m["device_id"], m["patient_id"], m["sequence"], m["simulation"]["tick"],
+                    json.dumps(m["vitals"], sort_keys=True), json.dumps(m["source"], sort_keys=True))
+
+        self.assertEqual(len(reference), total)
+        self.assertEqual(sorted(map(deterministic, mine)), sorted(map(deterministic, reference)))
+        self.assertEqual(list(ref_runs.glob("*.lock")), [])
+        report("Synthetic seul 7 patients, graine 42 (vitesse 10)", {
+            **a, "run_s": round(run_s, 2), "ticks": st["ticks_completed"], "manifest_stats_mqtt": st["mqtt"],
+            "max_pending_observed": st["protection"]["max_pending_observed"],
+            "jsonl_reference_messages": len(reference), "deterministic_fields_identical": True})
+
+
+@unittest.skipUnless(ENABLED, SKIP_REASON)
+@unittest.skipUnless(support.RAW_AVAILABLE, support.SKIP_RAW)
 class BrokerRestartTest(IntegrationCase):
     RESTART_AFTER = 5_000  # messages publiés avant le redémarrage
 
@@ -753,6 +907,136 @@ class InfiniteLoopSignalTest(IntegrationCase):
                                                                   "ticks": st["ticks_completed"], **loop})
 
 
+SIGTERM_POSIX_ONLY = ("M-09 POSIX seulement : sous Windows, un SIGTERM envoyé par un autre processus termine le "
+                      "processus par TerminateProcess, sans gestionnaire (D139)")
+
+
+@unittest.skipUnless(ENABLED, SKIP_REASON)
+@unittest.skipIf(os.name == "nt", SIGTERM_POSIX_ONLY)
+class InfiniteLoopSigtermTest(IntegrationCase):
+    """M-09 (J2.4.5-B3, D139) : boucle infinie Synthetic (7 patients, graine 42, vitesse 20) publiée sur le
+    broker réel, arrêtée par un vrai SIGTERM envoyé par le processus de test. Sans data/raw (D141, D127)."""
+
+    K = 7
+    TICKS_BEFORE_STOP = 200
+    LATENCY_MAX_S = 0.5
+
+    def test_infinite_synthetic_loop_stopped_by_an_external_sigterm(self):    # M-09
+        from simulator.manifest import RUN_TERMINATED, classify_run
+
+        test_sub = self.subscriber([TEST_FILTER])
+        prod_sub = self.subscriber([EDGE_FILTER, PRODUCTION_ROOT_FILTER])
+        log_path = Path(self._tmp.name) / "simulator.log"
+        cmd = [sys.executable, "-m", "simulator", "--mode", "synthetic", "--synthetic-patients", str(self.K),
+               "--synthetic-seed", "42", "--runs-dir", str(self.runs), "--output-mode", "mqtt", "--loops", "infinite",
+               "--speed", "20", "--broker-host", HOST, "--broker-port", str(PORT), "--log-level", "INFO"]
+        env = {**os.environ, "PYTHONUTF8": "1"}
+        env.pop("SMART_HOSPITAL_MQTT_IT", None)
+        with log_path.open("wb") as log_file:
+            proc = subprocess.Popen(cmd, cwd=support.PROJECT_ROOT, stdout=log_file, stderr=subprocess.STDOUT,
+                                    env=env, start_new_session=True)
+            self.addCleanup(lambda: proc.poll() is None and proc.kill())
+            deadline = time.monotonic() + 120
+            while test_sub.count() < self.TICKS_BEFORE_STOP * self.K:
+                self.assertLess(time.monotonic(), deadline, "la boucle infinie n'a pas démarré")
+                self.assertIsNone(proc.poll(), log_path.read_text(encoding="utf-8", errors="replace"))
+                time.sleep(0.05)
+            sent = time.time()
+            proc.send_signal(signal.SIGTERM)                                   # vrai SIGTERM externe
+            code = proc.wait(timeout=90)
+        output = log_path.read_text(encoding="utf-8", errors="replace")
+
+        # Code de sortie (D102, D78) : boucle infinie arrêtée sur demande, tous les messages acquittés -> 0.
+        self.assertEqual(code, EXIT_OK, output)
+        manifests = list(self.runs.glob("*.json"))
+        self.assertEqual(len(manifests), 1)
+        manifest = json.loads(manifests[0].read_text(encoding="utf-8"))
+        self.assertEqual((manifest["mode"], manifest["status"], manifest["incomplete_reasons"]),
+                         ("synthetic", "completed", []))
+        self.assertEqual(manifest["termination"], {"cause": "stop_requested", "signal": "SIGTERM", "error": None})
+        self.assertIsNone(manifest["plan"]["loops_requested"])
+        self.assertEqual((manifest["source"], manifest["replay_selection"]), (None, None))
+        self.assertEqual((manifest["synthetic"]["seed"], manifest["synthetic"]["patients_count"]), (42, self.K))
+        st = manifest["stats"]
+        ticks = st["ticks_completed"]
+        self.assertEqual(st["ticks_started"], ticks)                          # aucun tick partiel
+        devices = [f"MON-{500 + k}" for k in range(1, self.K + 1)]
+        self.assertEqual(manifest["expected_messages_per_device"], {d: ticks for d in devices})
+        total = manifest["expected_messages_total"]
+        self.assertEqual(total, self.K * ticks)
+        self.assertEqual((st["messages_published"], st["messages_acknowledged"], st["messages_pending"],
+                          st["messages_failed"]), (total, total, 0, 0))
+        self.assertEqual(st["mqtt"], NO_RECONNECT)
+        self.assertEqual(manifest["limits"]["flush_timeout_s"], 10.0)
+
+        # Signal reçu, production arrêtée, attente des accusés, publieur fermé et verrou relâché (journal).
+        ts = r"(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d{3})"
+        received = re.search(ts + r" WARNING \S+ : SIGTERM reçu", output)
+        stopped = re.search(ts + r" WARNING \S+ : arrêt demandé \(SIGTERM\) : production arrêtée avant le tick (\d+)",
+                            output)
+        ended = re.search(ts + r" INFO \S+ : run \S+ terminé", output)
+        closed = re.search(ts + r" INFO \S+ : manifeste : ", output)        # écrit après close() et release()
+        for name, match in (("réception", received), ("arrêt", stopped), ("fin", ended), ("fermeture", closed)):
+            self.assertIsNotNone(match, f"message de {name} absent :\n{output[-3000:]}")
+        self.assertEqual(int(stopped.group(2)), ticks)
+
+        def at(match) -> float:
+            return datetime.strptime(match.group(1), "%Y-%m-%d %H:%M:%S,%f").timestamp()
+
+        latency = at(stopped) - sent
+        self.assertLessEqual(latency, self.LATENCY_MAX_S)
+        self.assertLessEqual(at(ended) - at(stopped), 10.0)                   # dans la limite de --flush-timeout
+
+        self.assertEqual(list(self.runs.glob("*.lock")), [])                  # verrou supprimé (D103)
+        self.assertEqual(classify_run(self.runs, manifest["run_id"]), RUN_TERMINATED)
+        pid = manifest["liveness"]["pid"]
+        self.assertEqual(pid, proc.pid)
+        with self.assertRaises(ProcessLookupError):                           # processus terminé et récolté
+            os.kill(pid, 0)
+        leftovers = []
+        for entry in Path("/proc").iterdir():                                 # aucun processus du run restant
+            if not entry.name.isdigit():
+                continue
+            try:
+                if str(self.runs).encode() in (entry / "cmdline").read_bytes():
+                    leftovers.append(entry.name)
+            except OSError:
+                pass                                                          # processus disparu entre-temps
+        self.assertEqual(leftovers, [])
+
+        # Réception : messages attendus = messages reçus (en unique), schéma 2.0.0, topics de test, séquences.
+        test_sub.wait_quiet(total, timeout=60)
+        validator = support.schema_validator()
+        first, copies, duplicates = {}, defaultdict(set), 0
+        for topic, payload, qos, retain, dup in test_sub.snapshot():
+            msg = json.loads(payload)
+            if msg.get("run_id") != manifest["run_id"]:
+                continue
+            self.assertEqual(list(validator.iter_errors(msg)), [])
+            self.assertEqual(topic, f"smart-hospital-test/v2/devices/{msg['device_id']}/vitals")
+            self.assertEqual((qos, retain), (1, False))
+            self.assertEqual(msg["source"]["kind"], "synthetic")
+            if msg["message_id"] in first:
+                duplicates += 1
+            copies[msg["message_id"]].add(payload)
+            first.setdefault(msg["message_id"], msg)
+        self.assertEqual(len(first), total)
+        self.assertTrue(all(len(p) == 1 for p in copies.values()))           # doublon QoS 1 = mêmes octets
+        sequences = defaultdict(list)
+        for msg in first.values():
+            sequences[msg["device_id"]].append(msg["sequence"])
+        self.assertEqual(sorted(sequences), devices)
+        self.assertTrue(all(s == list(range(ticks)) for s in sequences.values()))
+        self.assertEqual(prod_sub.count(), 0)
+        report("boucle infinie Synthetic arrêtée par SIGTERM externe (vitesse 20)", {
+            "signal_sent_at": datetime.fromtimestamp(sent).strftime("%Y-%m-%d %H:%M:%S,%f")[:-3],
+            "signal_received_at": received.group(1), "production_stopped_at": stopped.group(1),
+            "run_ended_at": ended.group(1), "cli_returned_at": closed.group(1),
+            "latency_s": round(latency, 3), "ack_wait_s": round(at(ended) - at(stopped), 3),
+            "ticks": ticks, "published": st["messages_published"], "acknowledged": st["messages_acknowledged"],
+            "received_unique": len(first), "duplicates": duplicates, "exit": code, "pid": pid})
+
+
 @unittest.skipUnless(ENABLED, SKIP_REASON)
 @unittest.skipUnless(support.RAW_AVAILABLE, support.SKIP_RAW)
 class AccumulationProtectionTest(IntegrationCase):
@@ -806,7 +1090,9 @@ class AccumulationProtectionTest(IntegrationCase):
 
 
 ORDER = (BrokerConnectionTest, PublishReceiveTest, ShortReplayTest, BrokerUnavailableTest, FullReplayTest,
+         HybridReplayTest, SyntheticOnlyTest,
          BrokerRestartTest, LoopReplayTest, LoopBrokerRestartTest, InfiniteLoopSignalTest,
+         InfiniteLoopSigtermTest,
          AccumulationProtectionTest)
 
 

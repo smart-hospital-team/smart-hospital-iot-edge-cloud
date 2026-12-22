@@ -10,7 +10,7 @@
 | **Fichiers** | [`compose.yaml`](../compose.yaml), [`infra/mosquitto/mosquitto.conf`](../infra/mosquitto/mosquitto.conf) |
 | **Décisions** | D72 à D76 de [`DECISION_LOG.md`](DECISION_LOG.md) (section J), en plus de D30, D31, D45 et D69 à D70 |
 
-Ce broker relie le simulateur IoT (`docs/simulateur.md`) à la future passerelle Edge (D24, D25). L'Edge et Kafka ne sont pas encore développés.
+Ce broker relie le simulateur IoT (`docs/simulateur.md`) à l'Edge (D24, D25). L'Edge minimal de J2.5.1 (`docs/edge.md`) s'y abonne en QoS 1, avec une session persistante, au seul topic `smart-hospital/v2/devices/+/vitals`. Il accuse chaque message après l'avoir écrit de façon durable. Kafka n'est pas encore développé.
 
 ---
 
