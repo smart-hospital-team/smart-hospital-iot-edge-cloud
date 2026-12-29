@@ -141,7 +141,7 @@ def _payload_run_id(payload_b64: str | None) -> str | None:
         return None
     try:
         message = json.loads(base64.b64decode(payload_b64, validate=True))
-    except (ValueError, binascii.Error, UnicodeDecodeError):
+    except (ValueError, RecursionError, binascii.Error, UnicodeDecodeError):
         return None
     run_id = message.get("run_id") if isinstance(message, dict) else None
     return run_id if isinstance(run_id, str) else None
@@ -151,7 +151,7 @@ def _payload_vitals(payload_b64: str | None) -> dict | None:
     """Mesures (`vitals`) d'une charge utile acceptée, ou None si elle ne se décode pas en objet."""
     try:
         message = json.loads(base64.b64decode(payload_b64 or "", validate=True))
-    except (ValueError, binascii.Error, UnicodeDecodeError):
+    except (ValueError, RecursionError, binascii.Error, UnicodeDecodeError):
         return None
     vitals = message.get("vitals") if isinstance(message, dict) else None
     return vitals if isinstance(vitals, dict) else None

@@ -32,7 +32,7 @@ def decode_payload(payload: bytes | bytearray | memoryview | str) -> dict:
     """Rend l'objet JSON décodé, ou lève EdgeRejection (étape DECODING).
 
     - octets non UTF-8 (décodage strict, sans remplacement) : invalid_encoding ;
-    - charge vide, syntaxe invalide, NaN, Infinity : invalid_json ;
+    - charge vide, syntaxe invalide, NaN, Infinity, imbrication excessive : invalid_json ;
     - clé répétée dans un même objet, à la racine ou imbriqué : duplicate_json_key (D152) ;
     - racine qui n'est pas un objet : not_a_json_object.
     Aucune normalisation : la chaîne décodée n'est ni coupée, ni modifiée.
@@ -54,7 +54,7 @@ def decode_payload(payload: bytes | bytearray | memoryview | str) -> dict:
     except _DuplicateKey as exc:
         raise EdgeRejection(Rejection(Reason.DUPLICATE_JSON_KEY, Stage.DECODING,
                                       f"clé JSON répétée dans un même objet : {exc.key!r}")) from exc
-    except ValueError as exc:   # json.JSONDecodeError est une sous-classe de ValueError
+    except (ValueError, RecursionError) as exc:   # json.JSONDecodeError est une sous-classe de ValueError
         raise EdgeRejection(Rejection(Reason.INVALID_JSON, Stage.DECODING, f"JSON invalide : {exc}")) from exc
     if not isinstance(obj, dict):
         raise EdgeRejection(Rejection(Reason.NOT_A_JSON_OBJECT, Stage.DECODING,

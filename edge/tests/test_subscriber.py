@@ -249,6 +249,22 @@ class LifecycleTest(SubscriberTestCase):
         self.assertEqual(exit_code(sub), 2)
         self.assertEqual(self.manifest(sub)["status"], "failed")
 
+    def test_deeply_nested_json_is_rejected_without_stopping_edge(self):
+        sub = self.make()
+        self.connect(sub)
+        sub.client.broker_publish(fixtures.topic_for("MON-501"), b"[" * 100_000, mid=1)
+        m0 = message(0)
+        sub.client.broker_publish(fixtures.topic_for(m0), fixtures.payload(m0), mid=2)
+        self.assertTrue(wait_for(lambda: sub.receptions["processed"] == 2))
+        sub.request_stop("test")
+        self.assertEqual(sub.close(), COMPLETED)
+        rejected = self.read(sub, "rejected")
+        accepted = self.read(sub, "accepted")
+        self.assertEqual(len(rejected), 1)
+        self.assertEqual(rejected[0]["rejection"]["reason"], "invalid_json")
+        self.assertEqual(len(accepted), 1)
+        self.assertEqual([mid for mid, _ in sub.client.acks], [1, 2])
+
     def test_refused_connection_is_counted(self):
         sub = self.make()
         sub.start()
