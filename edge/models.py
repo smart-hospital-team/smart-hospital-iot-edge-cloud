@@ -20,6 +20,7 @@ class Reason(str, Enum):
     DUPLICATE_JSON_KEY = "duplicate_json_key"                          # clé répétée dans un objet JSON (D152)
     INVALID_DATE_TIME = "invalid_date_time"                            # date-time calendaire impossible (D152)
     MESSAGE_ID_MISMATCH = "message_id_mismatch"                        # message_id différent de l'UUIDv5 (D42, D153)
+    TEST_FLOW_ON_PRODUCTION = "test_flow_on_production"                # simulation.speed != 1.0 en production (D177)
 
 
 class Stage(str, Enum):
