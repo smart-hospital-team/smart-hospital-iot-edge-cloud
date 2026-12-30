@@ -21,7 +21,8 @@ Architecture cible : **Simulateur IoT (Python) → Mosquitto MQTT → Edge Compu
 | J2.5.0 : cadrage de la gestion des anomalies | **cadrage clôturé** (2026-12-21 ; D143 à D149) : `reports/J2.5_ANOMALIES_AUDIT.md`, `reports/J2.5.0_CADRAGE_ANOMALIES.md` |
 | J2.5.1 : Edge minimal (validation du contrat, déduplication, séquences, ingestion MQTT réelle, sorties JSONL locales, accusé après écriture durable) | **clôturé** (2026-12-21 ; sous-jalons A, B et C validés, D : consolidation documentaire ; Edge 0.3.0 ; D150 à D160). Tests de l'Edge : 142, dont 11 d'intégration avec le broker réel et 1 de bout en bout, désactivés par défaut. Réserves documentées : `docs/edge.md`, `reports/J2.5.1_D_RAPPORT.md` |
 | J2.5.2 : Anomaly Framework et Scenario Engine | **clôturé, validé avec réserves** (2026-12-22 ; note AB.2 du journal). Cadrage validé (2026-12-21, `reports/J2.5.2_CADRAGE_ANOMALIES.md`). **J2.5.2-A**, Scenario Engine minimal (`--scenario`, racine de test à toute vitesse, clé `scenario` du manifeste, vérité terrain ; D161 à D166) : validé (`reports/J2.5.2_A_RAPPORT.md`). **J2.5.2-B**, injections techniques `drop`, `duplicate`, `delay`, `reorder` et `alter` (simulateur 0.9.0 ; D167 à D171) : **validé avec réserves** (2026-12-22 ; `reports/J2.5.2_B_RAPPORT.md`, `reports/J2.5.2_B_MQTT_RAPPORT.md`). **J2.5.2-C**, instance de test de l'Edge (Edge 0.4.0, D172) et évaluateur des scénarios (`evaluator/`, D173) : **validé avec réserves** (2026-12-22 ; `reports/J2.5.2_C_RAPPORT.md`). **J2.5.2-D**, anomalies de données Synthetic `set_null`, `freeze` et `jump` (Q-01, Q-03, Q-04 ; simulateur 0.10.0, D174 ; évaluateur 0.2.0, D175) : **validé avec réserves** (`reports/J2.5.2_D_RAPPORT.md`). **J2.5.2-E**, évaluation globale et cadrage de la qualification Silver : **validé avec réserves** (`reports/J2.5.2_E_RAPPORT.md`). **J2.5.2-F**, consolidation, principes Silver (D176), seconde barrière de vitesse décidée (D177), campagnes MQTT à la vitesse 1.0 et coupure par relais TCP : **validé avec réserves** (`reports/J2.5.2_F_RAPPORT.md`) |
-| Kafka (J2.5.3, renuméroté : note X.2 du journal), Databricks | non commencé |
+| J2.5.3 : Edge → Kafka (barrière `D177`, correction `A1`, broker Kafka KRaft local, producteur `confluent-kafka`) | **validé** (2026-12-30 ; Edge `0.6.0` ; `D178` à `D180` ; 184 tests Edge dont 18 d'intégration désactivés par défaut ; tests d'intégration Kafka/Mosquitto réels réussis) : `docs/edge.md`, `reports/J2.5.3_VALIDATION.md` |
+| Databricks (Bronze, Silver, Gold) | non commencé (principes Silver fixés par `D176`) |
 
 ### Clôture de J2.5.2 (2026-12-22)
 
@@ -51,19 +52,18 @@ J2.5.2 est **clôturé, validé avec réserves** (journal, note AB.2 ; rapports 
   - **anomalies de données** (J2.5.2-D, D174), sur les **seuls** appareils Synthetic : valeurs absentes (`set_null`, Q-01), plateau (`freeze`, Q-03) et saut borné (`jump`, Q-04), appliqués à une copie des mesures entre l'échantillon et le message ; les mesures Replay ne sont jamais modifiées. Voir `docs/simulateur.md`, § 6 decies.
 - **Manifeste de run** (`runs/<run_id>.json`) : mode, plan, cause de fin, statistiques, sélection (`replay_selection`), générateur et graine (`synthetic`), selon le mode ; verrou de run (`runs/<run_id>.lock`).
 
-**Edge minimal (`python -m edge`, version 0.4.0, J2.5.1 et J2.5.2-C)** :
+**Edge (`python -m edge`, version 0.6.0, J2.5.1, J2.5.2-C et J2.5.3)** :
 - abonnement au seul topic de production `smart-hospital/v2/devices/+/vitals` (QoS 1, session persistante) ;
 - **instance de test** (`--instance test`, D172) : seule racine `smart-hospital-test/`, identifiant et sorties propres (`runs/edge-test/`), jamais de Kafka ; rejeu hors ligne d'un fichier JSONL du simulateur (`--input-jsonl`) ;
-- validation stricte du contrat 2.0.0, sans règle physiologique ;
+- validation stricte du contrat 2.0.0 (`A1` `RecursionError` traitée), sans règle physiologique, avec seconde barrière sur `simulation.speed != 1.0` en production (`D177`) ;
 - déduplication et suivi des séquences par (`run_id`, `device_id`), en mémoire ;
-- sorties JSONL locales `runs/edge/<edge_run_id>/` (acceptés, rejets, doublons et collisions, manifeste, métriques) ;
-- accusé MQTT **après** l'écriture durable.
+- sorties JSONL locales `runs/edge/<edge_run_id>/` (`fsync`), publication Kafka par lot (`smart-hospital.vitals.{accepted,rejected,duplicates}`, clé `patient_id` sur `.accepted`/`.duplicates`, `D178`–`D180`), puis accusé MQTT (`PUBACK`).
 
-Ce n'est ni Kafka ni Bronze. L'état est perdu au redémarrage : la déduplication en aval sur `message_id` reste nécessaire. Voir `docs/edge.md`.
+L'état reste en mémoire : la déduplication aval sur `message_id` en Bronze demeure nécessaire (`D56`, `D156`). Voir `docs/edge.md`.
 
 **Évaluateur des scénarios (`python -m evaluator`, version 0.2.0, J2.5.2-C et D, D173, D175)** : il confronte la vérité terrain d'un run aux sorties de l'instance de test de l'Edge. Il rend, pour chaque événement, `observed`, `not_observed` ou `not_detectable`, avec justification et lignes citées, et un verdict du run (`passed`, `failed`, `inconclusive`, `not_evaluable`). C'est un paquet neutre, limité à la bibliothèque standard, qui n'importe ni `simulator/` ni `edge/`. Voir `evaluator/README.md`.
 
-**À développer** : **Kafka** (J2.5.3, avec la seconde barrière de vitesse, D177), Bronze, Silver (principes fixés par D176) et **Databricks**. Plusieurs points restent à trancher avant Kafka : les topics Kafka et l'envoi des messages Synthetic (Q6, Q8). La seconde barrière sur la vitesse est décidée (D177) et sera implémentée en J2.5.3.
+**À développer** : **Databricks** (Bronze, Silver selon `D176`, Gold) à partir des topics Kafka `smart-hospital.vitals.*`.
 
 ## Arborescence
 
