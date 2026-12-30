@@ -15,7 +15,7 @@ from evaluator import EVALUATION_FORMAT, EVALUATOR_VERSION
 from evaluator.cli import main
 from evaluator.evaluate import (CONSISTENCY, DETECTION, NOT_DETECTABLE, NOT_OBSERVED, OBSERVED, Index, _contains,
                                 _eval_data, _event_verdict)
-from evaluator.inputs import EdgeRecord, _event_counts, _payload_run_id, load_inputs, read_edge_records
+from evaluator.inputs import EdgeRecord, _event_counts, _payload_run_id, _payload_vitals, load_inputs, read_edge_records
 
 PACKAGE = Path(__file__).resolve().parents[1]
 
@@ -120,11 +120,14 @@ class EdgeRecordsTest(unittest.TestCase):
 
     def test_payload_run_id(self):
         self.assertEqual(_payload_run_id(base64.b64encode(b'{"run_id":"r1"}').decode()), "r1")
-        for raw in (b'{"run_id":"r', b"\xff{}", b"[1]", b'{"run_id":3}'):
-            with self.subTest(raw=raw):
+        deep_obj = b'{"run_id":"r","vitals":{"hr_bpm":70},"a":' + b'{"a":' * 20_000 + b"1" + b"}" * 20_000 + b"}"
+        for raw in (b'{"run_id":"r', b"\xff{}", b"[1]", b'{"run_id":3}', b"[" * 100_000, deep_obj):
+            with self.subTest(raw=raw[:32]):
                 self.assertIsNone(_payload_run_id(base64.b64encode(raw).decode()))
+                self.assertIsNone(_payload_vitals(base64.b64encode(raw).decode()))
         self.assertIsNone(_payload_run_id("%%%"))
         self.assertIsNone(_payload_run_id(None))
+        self.assertIsNone(_payload_vitals(None))
 
 
 class InputsTest(unittest.TestCase):

@@ -43,7 +43,7 @@ class TestInstanceIsolationTest(unittest.TestCase):
         self.addCleanup(purge_session, client_id)
         config = EdgeMqttConfig(instance=instance, subscription=instance_defaults(instance)["subscription"],
                                 client_id=client_id, output_root=Path(self.tmp.name) / instance, connect_timeout_s=10,
-                                reconnect_min_delay_s=1, reconnect_max_delay_s=2)
+                                reconnect_min_delay_s=1, reconnect_max_delay_s=2, kafka_enabled=False)
         sub = EdgeSubscriber(config)
         self.addCleanup(sub.close)
         sub.start()

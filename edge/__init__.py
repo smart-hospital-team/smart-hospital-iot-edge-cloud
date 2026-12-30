@@ -15,8 +15,10 @@ J2.5.2-C (D172) : instance de test (--instance test) : abonnement à la seule ra
 client et sorties propres, jamais de sortie vers Kafka ; rejeu hors ligne d'un fichier JSONL du simulateur
 (edge/offline.py). L'instance de production, par défaut, est inchangée.
 
-Le composant est séparé de simulator/ et n'en importe rien (D151). Il ne publie rien vers Kafka (J2.5.3). Il
-n'applique aucune règle physiologique (D149).
+J2.5.3 (D177 à D180) : seconde barrière de vitesse (0.5.0) et sortie Kafka (Edge 0.6.0).
+
+Le composant est séparé de simulator/ et n'en importe rien (D151). L'instance de test ne publie jamais
+vers Kafka (D172). Il n'applique aucune règle physiologique (D149).
 """
 
-EDGE_VERSION = "0.4.0"  # J2.5.2-C : instance de test et rejeu hors ligne (D172) ; 0.3.0 : J2.5.1-C
+EDGE_VERSION = "0.6.0"  # J2.5.3 : Edge -> Kafka (D178-D180) ; 0.5.0 : D177 ; 0.4.0 : J2.5.2-C ; 0.3.0 : J2.5.1-C

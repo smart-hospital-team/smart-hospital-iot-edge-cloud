@@ -33,8 +33,8 @@ test_config.__test__ = False
 
 
 class VersionTest(unittest.TestCase):
-    def test_edge_version_is_0_4_0(self):
-        self.assertEqual(EDGE_VERSION, "0.4.0")
+    def test_edge_version_is_0_6_0(self):
+        self.assertEqual(EDGE_VERSION, "0.6.0")
 
 
 class ProductionUnchangedTest(unittest.TestCase):
@@ -72,7 +72,9 @@ class TestInstanceConfigTest(unittest.TestCase):
         self.assertEqual(TEST_SUBSCRIPTION, "smart-hospital-test/v2/devices/+/vitals")
         self.assertEqual(TEST_OUTPUT_ROOT.parts[-2:], ("runs", "edge-test"))
         self.assertEqual((c.qos, c.clean_session), (1, False))      # même traitement MQTT que la production (D159)
+        self.assertFalse(c.use_kafka)                                # jamais de Kafka sur l'instance de test (D172)
         self.assertEqual(c.describe()["instance"], INSTANCE_TEST)
+        self.assertFalse(c.describe()["kafka"]["enabled"])
 
     def test_cli(self):
         c = config_from_args(build_parser().parse_args(["--instance", "test"]), env={})
@@ -88,6 +90,7 @@ class TestInstanceConfigTest(unittest.TestCase):
                  ({"client_id": PRODUCTION_CLIENT_ID}, "session persistante de la production"),
                  ({"output_root": DEFAULT_OUTPUT_ROOT}, "sorties"),
                  ({"output_root": PROJECT_ROOT / "runs" / ".." / "runs" / "edge"}, "sorties"),
+                 ({"kafka_enabled": True}, "Kafka"),
                  ({"qos": 0}, "QoS 1")]
         for values, pattern in cases:
             with self.subTest(values=values):
@@ -145,24 +148,88 @@ class TestInstanceTopicsTest(unittest.TestCase):
             MessageChecker(instance="staging")
 
 
-class NoKafkaTest(unittest.TestCase):
-    """Aucune sortie vers Kafka dans l'Edge 0.4.0 : aucun module n'importe de client Kafka (D172)."""
+class ProductionSpeedBarrierTest(unittest.TestCase):
+    """D177 : seconde barrière sur simulation.speed != 1.0 sur l'instance de production uniquement."""
 
-    def test_no_kafka_client_is_imported(self):
+    def test_production_accepts_speed_1_int_and_float(self):
+        checker = MessageChecker()
+        for raw_speed in ("1.0", "1"):
+            with self.subTest(speed=raw_speed):
+                payload = fixtures.payload(message(0)).replace(b'"speed":1.0', f'"speed":{raw_speed}'.encode())
+                decision = checker.check(PROD_TOPIC, payload)
+                self.assertTrue(decision.accepted, decision.rejection)
+
+    def test_production_rejects_non_unit_speed_at_e3(self):
+        checker = MessageChecker()
+        for raw_speed in ("10", "10.0", "0.5", "1.001", "1e400"):
+            with self.subTest(speed=raw_speed):
+                payload = fixtures.payload(message(0)).replace(b'"speed":1.0', f'"speed":{raw_speed}'.encode())
+                decision = checker.check(PROD_TOPIC, payload)
+                self.assertFalse(decision.accepted)
+                self.assertEqual(
+                    (decision.reason, decision.rejection.stage, decision.rejection.path),
+                    (Reason.TEST_FLOW_ON_PRODUCTION, Stage.CONSISTENCY, "simulation/speed"),
+                )
+
+    def test_production_speed_rejection_leaves_processor_state_unchanged(self):
+        processor = EdgeProcessor()
+        m1 = message(1)
+        m1["simulation"]["speed"] = 10.0
+        r = processor.process(PROD_TOPIC, fixtures.payload(m1), received_at=received(m1))
+        self.assertEqual((r.status, r.reason), (Status.REJECTED, Reason.TEST_FLOW_ON_PRODUCTION))
+        self.assertEqual(processor.counters.rejected, 1)
+        self.assertEqual(processor.missing_count(), 0)
+        self.assertEqual(processor.process(PROD_TOPIC, fixtures.payload(message(0)),
+                                           received_at=received(message(0))).status, Status.ACCEPTED)
+
+    def test_prior_checks_take_precedence_over_speed_barrier(self):
+        checker = MessageChecker()
+        m = message(0)
+        m["simulation"]["speed"] = 10.0
+        self.assertEqual(checker.check(TEST_TOPIC, fixtures.payload(m)).reason, Reason.INVALID_TOPIC)
+        bad_schema = message(0)
+        bad_schema["simulation"]["speed"] = 0
+        self.assertEqual(checker.check(PROD_TOPIC, fixtures.payload(bad_schema)).reason,
+                         Reason.SCHEMA_VALIDATION_FAILED)
+        self.assertEqual(checker.check("smart-hospital/v2/devices/MON-999/vitals", fixtures.payload(m)).reason,
+                         Reason.TOPIC_DEVICE_MISMATCH)
+        bad_id = dict(m, message_id="00000000-0000-5000-8000-000000000000")
+        self.assertEqual(checker.check(PROD_TOPIC, fixtures.payload(bad_id)).reason, Reason.MESSAGE_ID_MISMATCH)
+
+    def test_test_instance_accepts_any_valid_speed(self):
+        checker = MessageChecker(instance=INSTANCE_TEST)
+        for speed in (0.5, 1, 1.0, 10, 1000.0):
+            with self.subTest(speed=speed):
+                m = message(0)
+                m["simulation"]["speed"] = speed
+                self.assertTrue(checker.check(TEST_TOPIC, fixtures.payload(m)).accepted)
+
+
+class KafkaIsolationTest(unittest.TestCase):
+    """D172, D178 : confluent_kafka est cantonné à kafka_producer.py et jamais instancié en test."""
+
+    def test_kafka_client_is_confined_to_kafka_producer(self):
         forbidden = ("kafka", "confluent_kafka", "aiokafka")
-        for path in sorted((PROJECT_ROOT / "edge").glob("*.py")):
-            tree = ast.parse(path.read_text(encoding="utf-8"))
-            for node in ast.walk(tree):
-                names = []
-                if isinstance(node, ast.Import):
-                    names = [a.name for a in node.names]
-                elif isinstance(node, ast.ImportFrom) and node.module:
-                    names = [node.module]
-                for name in names:
-                    with self.subTest(file=path.name, module=name):
-                        self.assertNotIn(name.split(".")[0], forbidden)
-        requirements = (PROJECT_ROOT / "edge" / "requirements.txt").read_text(encoding="utf-8").lower()
-        self.assertNotIn("kafka", requirements)
+        for folder in ("edge", "simulator", "evaluator"):
+            for path in sorted((PROJECT_ROOT / folder).glob("*.py")):
+                if folder == "edge" and path.name == "kafka_producer.py":
+                    continue
+                tree = ast.parse(path.read_text(encoding="utf-8"))
+                for node in ast.walk(tree):
+                    names = []
+                    if isinstance(node, ast.Import):
+                        names = [a.name for a in node.names]
+                    elif isinstance(node, ast.ImportFrom) and node.module:
+                        names = [node.module]
+                    for name in names:
+                        with self.subTest(file=f"{folder}/{path.name}", module=name):
+                            self.assertNotIn(name.split(".")[0], forbidden)
+
+    def test_test_instance_never_instantiates_kafka(self):
+        from edge.subscriber import EdgeSubscriber
+
+        sub = EdgeSubscriber(test_config())
+        self.assertIsNone(sub.kafka)
 
 
 if __name__ == "__main__":

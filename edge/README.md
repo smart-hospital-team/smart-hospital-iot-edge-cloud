@@ -2,12 +2,12 @@
 
 | | |
 |---|---|
-| **Composant** | `edge/`, séparé de `simulator/` (D151) ; version `0.4.0` (`EDGE_VERSION`) |
-| **Sous-jalons** | J2.5.1-A : validation technique d'un message ; J2.5.1-B : déduplication et suivi des séquences ; J2.5.1-C : abonné MQTT réel, sorties JSONL, accusé après écriture durable ; J2.5.2-C : instance de test et rejeu hors ligne (D172) |
+| **Composant** | `edge/`, séparé de `simulator/` (D151) ; version `0.6.0` (`EDGE_VERSION`) |
+| **Sous-jalons** | J2.5.1-A : validation technique ; J2.5.1-B : déduplication et séquences ; J2.5.1-C : abonné MQTT réel, sorties JSONL ; J2.5.2-C : instance de test et rejeu hors ligne (D172) ; **J2.5.3 : barrière `D177`, correction `A1` et sortie Edge → Kafka (`D178` à `D180`)** |
 | **Contrat** | JSON 2.0.0, schéma partagé [`schemas/vital_signs_v2.schema.json`](../schemas/vital_signs_v2.schema.json), jamais copié (D150) |
-| **Décisions** | D150, D151 (section T) ; D152, D153 (section U) ; D154 à D160 (section V) ; D172 (section Z) ; appliquées : D31, D42, D48, D52, D56, D62, D72, D74, D76, D92, D93, D147, D149 ([journal](../docs/DECISION_LOG.md)) |
+| **Décisions** | D150 à D160 (T–V) ; D172 (Z) ; D177 (AB) ; **D178 à D180 (AC)** ; appliquées : D31, D32, D42, D48, D52, D56, D62, D72, D74, D76, D92, D93, D147, D149 ([journal](../docs/DECISION_LOG.md)) |
 | **Référence** | architecture, contrat des sorties, limites et état de validation : [`docs/edge.md`](../docs/edge.md) |
-| **Cadrage, rapports** | [`reports/J2.5.1_CADRAGE_EDGE.md`](../reports/J2.5.1_CADRAGE_EDGE.md), [`reports/J2.5.1_B_RAPPORT.md`](../reports/J2.5.1_B_RAPPORT.md), [`reports/J2.5.1_C_RAPPORT.md`](../reports/J2.5.1_C_RAPPORT.md), clôture [`reports/J2.5.1_D_RAPPORT.md`](../reports/J2.5.1_D_RAPPORT.md) |
+| **Cadrage, rapports** | [`reports/J2.5.1_CADRAGE_EDGE.md`](../reports/J2.5.1_CADRAGE_EDGE.md), [`reports/J2.5.1_B_RAPPORT.md`](../reports/J2.5.1_B_RAPPORT.md), [`reports/J2.5.1_C_RAPPORT.md`](../reports/J2.5.1_C_RAPPORT.md), [`reports/J2.5.1_D_RAPPORT.md`](../reports/J2.5.1_D_RAPPORT.md), [`reports/J2.5.3_CADRAGE_KAFKA.md`](../reports/J2.5.3_CADRAGE_KAFKA.md), [`reports/J2.5.3_VALIDATION.md`](../reports/J2.5.3_VALIDATION.md) |
 
 ## Rôle
 
@@ -17,14 +17,14 @@ Il fournit aujourd'hui trois couches.
 
 - **Contrôle technique** (`MessageChecker`, sans état) : chaque message est accepté ou rejeté, avec un motif stable.
 - **Traitement avec état** (`EdgeProcessor`) : déduplication sur `message_id` et suivi des séquences par contexte (`run_id`, `device_id`). Les trous, le désordre et les retards y sont qualifiés sans modifier les messages et sans jamais déclarer de perte.
-- **Ingestion MQTT réelle** (`EdgeSubscriber`, `python -m edge`) : abonnement au seul topic v2 de l'instance, QoS 1 et session persistante. Chaque réception est écrite dans une sortie JSONL locale, synchronisée sur le disque, **avant** son accusé MQTT.
+- **Ingestion MQTT réelle et sortie Kafka (`EdgeSubscriber`, `python -m edge`)** : abonnement au seul topic v2 de l'instance, QoS 1 et session persistante. Chaque lot est écrit en JSONL local (`fsync`), publié vers Kafka sur l'instance de production (`smart-hospital.vitals.{accepted,rejected,duplicates}`, `D178` à `D180`), puis acquitté sur MQTT (`PUBACK`).
 - **Instance de test** (`--instance test`, J2.5.2-C, D172) : elle lit la seule racine `smart-hospital-test/`, a ses propres identifiant client et sorties, et n'a jamais de sortie vers Kafka. Elle peut aussi rejouer hors ligne un fichier JSONL du simulateur (`--input-jsonl`). Ses sorties sont évaluées par [`evaluator/`](../evaluator/README.md) (D173).
 
 **Pas encore implémenté** :
-- publication vers Kafka (J2.5.3) ; Bronze, Silver, Gold ;
-- manifeste du simulateur reçu par l'Edge (D55) ; seconde barrière sur la vitesse, décidée par D177 et prévue en J2.5.3 avant Kafka (D70, point 3) ;
+- couches Databricks (Bronze, Silver, Gold) ;
+- manifeste du simulateur reçu par l'Edge (D55, Q7) ;
 - délais de tolérance et fin de run par inactivité (E-Q17, D158) ; persistance de l'état (D156) ;
-- rotation des fichiers JSONL ; plafond de taille de la charge utile (E-Q23) ; Scenario Engine.
+- rotation des fichiers JSONL ; plafond de taille de la charge utile (E-Q23).
 
 ## Architecture
 
@@ -40,9 +40,10 @@ Il fournit aujourd'hui trois couches.
 | `sequence_tracker.py` | `SequenceTracker` : plus haute séquence et intervalles manquants par contexte |
 | `deduplication.py` | `DuplicateWindow` : octets des derniers messages acceptés, pour distinguer un doublon d'une collision |
 | `processor.py` | `EdgeProcessor.process(topic, payload, received_at=None)` → `EdgeResult` ; compteurs `EdgeCounters` |
-| `mqtt_config.py` | `EdgeMqttConfig` : configuration explicite de l'abonné, validée ; identifiants lus dans l'environnement |
-| `outputs.py` | `EdgeOutputs` : trois fichiers JSONL, écriture par lots avec `flush` et `fsync` ; format des lignes ; JSON atomique |
-| `subscriber.py` | `EdgeSubscriber` : client paho, file bornée, fil de traitement, accusé manuel, reconnexion, manifeste et métriques |
+| `mqtt_config.py` | `EdgeMqttConfig` : configuration explicite de l'abonné et de Kafka, validée ; identifiants lus dans l'environnement |
+| `outputs.py` | `EdgeOutputs` : trois fichiers JSONL, écriture par lots avec `flush` et `fsync` ; format des lignes ; `encode_json` ; JSON atomique |
+| `kafka_producer.py` | `EdgeKafkaPublisher` : producteur Kafka par lot (`confluent-kafka`, `acks="all"`, idempotence, clé `patient_id`, routage par statut, D178 à D180) |
+| `subscriber.py` | `EdgeSubscriber` : client paho, file bornée, fil de traitement, publication Kafka, accusé manuel, reconnexion, manifeste et métriques |
 | `measures.py` | durées (`Timing`) et pic de mémoire du processus, sans dépendance |
 | `cli.py`, `__main__.py` | `python -m edge` : options, signaux, codes de sortie |
 
@@ -327,7 +328,7 @@ L'Edge fait une validation **structurelle**, et non clinique.
 
 ## Installation
 
-L'Edge a ses **propres dépendances** (`edge/requirements.txt`) : `jsonschema==4.26.0`, une version épinglée identique à celle des tests du contrat (D150), et `paho-mqtt==2.2.0` (J2.5.1-C), la version déjà installée pour le simulateur, épinglée pour l'Edge. Depuis la racine du dépôt :
+L'Edge a ses **propres dépendances** (`edge/requirements.txt`) : `jsonschema==4.26.0` (D150), `paho-mqtt==2.2.0` (J2.5.1-C) et `confluent-kafka==2.16.2` (J2.5.3, D178). Depuis la racine du dépôt :
 
 ```
 python -m venv .venv
@@ -361,9 +362,11 @@ Les tests de l'Edge sont dans `edge/tests/`. Ils sont indépendants de `simulato
 | `test_subscriber.py` | faux client paho : accusé seulement quand la ligne est sur le disque ; aucun accusé sur erreur d'écriture ; fermeture sans exception si le disque reste en erreur ; aucun accusé sur une connexion ultérieure ; QoS 0 ; manifeste et métriques cohérents ; vidange à l'arrêt ; `max_messages` ; contre-pression sans perte ; abonnement refusé ou rétrogradé ; délai de connexion ; erreurs de callback ; déconnexions |
 | `test_mqtt_integration.py` | **broker réel**, activé par `SMART_HOSPITAL_MQTT_IT=1` (D75) : réception et accusé ; rejets, doublon, collision, trou ; topics de test et v1 non consommés ; flux du simulateur à vitesse 10 non consommé ; erreur d'écriture suivie d'un renvoi ; arrêt entre écriture et accusé ; reconnexion par relais TCP ; doublons QoS 1 après perte des accusés ; broker indisponible au démarrage ; arrêt de la CLI par signal ; corpus republiés (`EDGE_JSONL_CORPUS`). Le broker n'est jamais arrêté |
 | `test_mqtt_e2e.py` | **bout en bout**, activé par `SMART_HOSPITAL_MQTT_IT=1` et `SMART_HOSPITAL_EDGE_E2E=1` (environ 9 minutes) : simulateur réel Replay et Hybrid à vitesse 1.0 en parallèle, Edge par sa CLI, comptes par run et par appareil |
-| `test_instance.py` | instance de test (J2.5.2-C, D172) : valeurs par défaut et refus (abonnement, identifiant et sorties de la production), racines de topic, contrôles E1 à E3 identiques à la production, production inchangée, aucun client Kafka importé |
+| `test_instance.py` | instance de test (D172), isolation Kafka (`D178`) et seconde barrière de vitesse (`D177`) |
 | `test_offline.py` | rejeu hors ligne : extraction des octets, lignes identiques à celles d'un run MQTT (doublon, trou, JSON tronqué, topic de production), ligne défectueuse, réservé à l'instance de test, CLI |
 | `test_mqtt_test_instance.py` | **broker réel** (`SMART_HOSPITAL_MQTT_IT=1`) : instances de production et de test simultanées, chacune ne reçoit que sa racine |
+| `test_kafka_producer.py` | unitaires producteur Kafka sans broker (`FakeProducer`, `FakeClient`) : config, routage, clé `patient_id`, ordre `fsync` → Kafka → `PUBACK`, `kafka_error` sans `PUBACK`, `--no-kafka` |
+| `test_kafka_integration.py` | **brokers réels** (`SMART_HOSPITAL_KAFKA_IT=1`) : `Simulateur → Mosquitto → Edge → Kafka`, rejets `D177`, doublons, panne Kafka sans `PUBACK` et reprise |
 | `test_jsonl_replay.py` | relecture des lignes JSONL par octets bruts, y compris une charge utile tronquée ou non UTF-8 (J2.5.2-B, D171) ; non-régression sur des sorties JSONL du simulateur (non versionnées), désignées par `EDGE_JSONL_CORPUS` (chemins séparés par `os.pathsep`). Le corpus doit être accepté à 100 %, sans doublon, trou ni désordre. Une copie perturbée de façon déterministe (pertes, copies, retards) est comparée à un oracle indépendant. Test ignoré, avec sa raison, sans la variable |
 
 Exemple de non-régression sur des runs à vitesse 1.0 (topics de production) :

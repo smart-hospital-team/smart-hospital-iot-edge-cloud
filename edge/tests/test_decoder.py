@@ -56,6 +56,11 @@ class DecoderTest(unittest.TestCase):
             with self.subTest(raw=raw):
                 self.assert_rejected(raw, Reason.NOT_A_JSON_OBJECT)
 
+    def test_excessive_nesting_is_rejected_as_invalid_json(self):
+        for raw in (b"[" * 100_000, b'{"a":' * 20_000 + b"1" + b"}" * 20_000):
+            with self.subTest(size=len(raw)):
+                self.assert_rejected(raw, Reason.INVALID_JSON)
+
     def test_unsupported_payload_type(self):
         with self.assertRaises(TypeError):
             decode_payload(42)

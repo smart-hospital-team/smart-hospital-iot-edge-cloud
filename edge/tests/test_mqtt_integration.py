@@ -127,7 +127,7 @@ class EdgeMqttTestCase(unittest.TestCase):
 
     def config(self, **overrides):
         values = dict(client_id=self.client_id, output_root=Path(self.tmp.name), connect_timeout_s=10,
-                      reconnect_min_delay_s=1, reconnect_max_delay_s=2)
+                      reconnect_min_delay_s=1, reconnect_max_delay_s=2, kafka_enabled=False)
         values.update(overrides)
         return EdgeMqttConfig(**values)
 

@@ -75,7 +75,9 @@ class CheckerOrderTest(unittest.TestCase):
                           "unsupported_schema_version", "schema_validation_failed",
                           "strict_pattern_validation_failed", "topic_device_mismatch",
                           # J2.5.1-B (D152, D153) : ajouts, aucun motif de J2.5.1-A n'est retiré ni renommé.
-                          "duplicate_json_key", "invalid_date_time", "message_id_mismatch"})
+                          "duplicate_json_key", "invalid_date_time", "message_id_mismatch",
+                          # J2.5.3 (D177) : seconde barrière sur la vitesse en production.
+                          "test_flow_on_production"})
 
 
 if __name__ == "__main__":
