@@ -37,6 +37,7 @@ from importlib import metadata
 from edge import EDGE_VERSION
 from edge.config import SUPPORTED_SCHEMA_VERSION
 from edge.checker import MessageChecker
+from edge.kafka_producer import EdgeKafkaPublisher, KafkaDeliveryError, kafka_message_for
 from edge.measures import Timing, peak_rss_bytes
 from edge.models import Status
 from edge.mqtt_config import EdgeMqttConfig
@@ -81,7 +82,7 @@ def _version(package: str) -> str | None:
 
 class EdgeSubscriber:
     def __init__(self, config: EdgeMqttConfig, *, processor: EdgeProcessor | None = None, client_factory=None,
-                 clock=None, edge_run_id: str | None = None):
+                 kafka_factory=None, clock=None, edge_run_id: str | None = None):
         self.config = config.validate()
         self.edge_run_id = edge_run_id or str(uuid.uuid4())
         self.directory = self.config.output_root / self.edge_run_id
@@ -90,6 +91,11 @@ class EdgeSubscriber:
                                                     late_threshold_ms=self.config.late_threshold_ms)
         self._client_factory = client_factory or _default_client_factory
         self._clock = clock or (lambda: datetime.now(timezone.utc))
+        self.kafka = (EdgeKafkaPublisher(
+            bootstrap_servers=self.config.kafka_bootstrap_servers, client_id=self.config.client_id,
+            topic_prefix=self.config.kafka_topic_prefix, timeout_s=self.config.kafka_timeout_s,
+            compression_type=self.config.kafka_compression, producer_factory=kafka_factory,
+        ) if self.config.use_kafka else None)
         self._queue: queue.Queue[Reception] = queue.Queue(maxsize=self.config.queue_max)
         self._lock = threading.Lock()
         self._ready = threading.Event()        # connecté et abonné avec le QoS demandé
@@ -118,7 +124,7 @@ class EdgeSubscriber:
         self.write_errors = 0
         self.finalization_error: str | None = None
         self.timings = {name: Timing() for name in ("reception_to_processing", "processing", "write_batch",
-                                                    "ack_batch", "reception_to_ack")}
+                                                    "kafka_batch", "ack_batch", "reception_to_ack")}
         self.batch_sizes = Timing()
         self.latency = Timing()                # received_at − sent_time, en secondes
 
@@ -129,6 +135,8 @@ class EdgeSubscriber:
         self.status = RUNNING
         self._write_manifest()
         c = self.config
+        if self.kafka is not None:
+            self.kafka.start()
         self.client = self._client_factory(c)
         self.client.on_connect = self._on_connect
         self.client.on_connect_fail = self._on_connect_fail
@@ -202,6 +210,11 @@ class EdgeSubscriber:
         except Exception:              # noqa: BLE001 : la fermeture doit aller à son terme
             log.exception("Edge : déconnexion MQTT")
         self.client.loop_stop()
+        if self.kafka is not None:
+            try:
+                self.kafka.close()
+            except Exception:          # noqa: BLE001 : la fermeture doit aller à son terme
+                log.exception("Edge : fermeture du producteur Kafka")
         try:
             self.outputs.close()
         except OSError as exc:
@@ -355,6 +368,7 @@ class EdgeSubscriber:
 
     def _handle_batch(self, batch: list[Reception]) -> None:
         records = []
+        kafka_items = []
         for reception in batch:
             t0 = time.perf_counter()
             result = self.processor.process(reception.topic, reception.payload, received_at=reception.received_at)
@@ -363,7 +377,10 @@ class EdgeSubscriber:
             self.timings["processing"].add(t1 - t0)
             if result.latency_ms is not None and result.status is not Status.REJECTED:
                 self.latency.add(result.latency_ms / 1000.0)
-            records.append((TARGET_BY_STATUS[result.status], reception_record(self.edge_run_id, reception, result)))
+            record = reception_record(self.edge_run_id, reception, result)
+            records.append((TARGET_BY_STATUS[result.status], record))
+            if self.kafka is not None:
+                kafka_items.append(kafka_message_for(result, record, self.config.kafka_topic_prefix))
         t_write = time.perf_counter()
         try:
             self.outputs.write_batch(records)
@@ -376,10 +393,21 @@ class EdgeSubscriber:
             return
         t_written = time.perf_counter()
         self.timings["write_batch"].add(t_written - t_write)
+        if self.kafka is not None:
+            t_kafka = time.perf_counter()
+            try:
+                self.kafka.publish_batch(kafka_items)
+            except KafkaDeliveryError as exc:
+                self.timings["kafka_batch"].add(time.perf_counter() - t_kafka)
+                self.fail("kafka_error", f"publication Kafka du lot de {len(batch)} réception(s) impossible : "
+                                         f"{exc} ; aucun accusé envoyé pour ce lot (D159, D180)")
+                return
+            t_written = time.perf_counter()
+            self.timings["kafka_batch"].add(t_written - t_kafka)
         self.batch_sizes.add(len(batch))
         with self._lock:
             self.receptions["processed"] += len(batch)
-        for reception in batch:     # PUBACK dans l'ordre de réception, après le fsync (D159)
+        for reception in batch:     # PUBACK dans l'ordre de réception, après fsync + Kafka (D159, D180)
             self._ack(reception)
         t_acked = time.perf_counter()
         self.timings["ack_batch"].add(t_acked - t_written)
@@ -421,6 +449,9 @@ class EdgeSubscriber:
             "processor": dict(counters, open_missing_sequences=self.processor.missing_count(),
                               contexts=len(self.processor.sequences.contexts())),
             "outputs": dict(self.outputs.describe() if self.outputs else {}, write_errors=self.write_errors),
+            "kafka": (self.kafka.metrics() if self.kafka is not None else
+                      {"enabled": False, "published": 0, "published_by_topic": {}, "errors": 0,
+                       "flush_timeouts": 0, "last_error": None}),
             "acks": acks,
             "mqtt": mqtt,
             "timings_ms": {name: t.summary() for name, t in self.timings.items()},
@@ -447,7 +478,8 @@ class EdgeSubscriber:
             "config": self.config.describe(),
             "outputs": self.outputs.describe() if self.outputs else None,
             "runtime": {"python": platform.python_version(), "platform": platform.platform(),
-                        "paho_mqtt": _version("paho-mqtt"), "jsonschema": _version("jsonschema")},
+                        "paho_mqtt": _version("paho-mqtt"), "jsonschema": _version("jsonschema"),
+                        "confluent_kafka": _version("confluent-kafka")},
             "state": "mémoire seulement (D156) : perdu au redémarrage ; déduplication aval sur message_id",
             "termination": dict(self.termination),
         }
@@ -455,5 +487,6 @@ class EdgeSubscriber:
             m = self.metrics()
             manifest["counters"] = {"receptions": m["receptions"], "processor": m["processor"],
                                     "outputs": m["outputs"]["lines"], "write_errors": m["outputs"]["write_errors"],
-                                    "acks": m["acks"], "mqtt_errors_total": m["mqtt"]["errors_total"]}
+                                    "kafka": m["kafka"], "acks": m["acks"],
+                                    "mqtt_errors_total": m["mqtt"]["errors_total"]}
         write_json_atomic(self.directory / "manifest.json", manifest)

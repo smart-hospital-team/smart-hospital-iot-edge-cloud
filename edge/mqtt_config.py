@@ -20,6 +20,8 @@ from typing import Mapping
 
 from edge.config import (DEFAULT_DUPLICATE_WINDOW, DEFAULT_LATE_THRESHOLD_MS, INSTANCE_PRODUCTION, INSTANCE_TEST,
                          INSTANCES, PRODUCTION_TOPIC_ROOT, PROJECT_ROOT, TEST_TOPIC_ROOT, TOPIC_VERSION_SEGMENT)
+from edge.kafka_producer import (DEFAULT_KAFKA_BOOTSTRAP_SERVERS, DEFAULT_KAFKA_COMPRESSION, DEFAULT_KAFKA_TIMEOUT_S,
+                                 DEFAULT_KAFKA_TOPIC_PREFIX, KAFKA_COMPRESSIONS)
 
 PRODUCTION_SUBSCRIPTION = f"{PRODUCTION_TOPIC_ROOT}/{TOPIC_VERSION_SEGMENT}/devices/+/vitals"   # D92
 TEST_SUBSCRIPTION = f"{TEST_TOPIC_ROOT}/{TOPIC_VERSION_SEGMENT}/devices/+/vitals"               # D146, D172
@@ -32,11 +34,12 @@ TEST_CLIENT_ID = "smart-hospital-edge-test"
 
 
 def instance_defaults(instance: str) -> dict:
-    """Abonnement, identifiant client et racine des sorties par défaut de l'instance (D160, D172)."""
+    """Abonnement, identifiant client, sorties et Kafka par défaut de l'instance (D160, D172, D178)."""
     if instance == INSTANCE_TEST:
-        return {"subscription": TEST_SUBSCRIPTION, "client_id": TEST_CLIENT_ID, "output_root": TEST_OUTPUT_ROOT}
+        return {"subscription": TEST_SUBSCRIPTION, "client_id": TEST_CLIENT_ID, "output_root": TEST_OUTPUT_ROOT,
+                "kafka_enabled": False}
     return {"subscription": PRODUCTION_SUBSCRIPTION, "client_id": PRODUCTION_CLIENT_ID,
-            "output_root": DEFAULT_OUTPUT_ROOT}
+            "output_root": DEFAULT_OUTPUT_ROOT, "kafka_enabled": True}
 
 
 class ConfigError(ValueError):
@@ -64,6 +67,15 @@ class EdgeMqttConfig:
     late_threshold_ms: float | None = DEFAULT_LATE_THRESHOLD_MS   # désactivé, D158
     max_messages: int | None = None            # essais : arrêt après N réceptions traitées
     instance: str = INSTANCE_PRODUCTION        # D172 : production (défaut, inchangée) ou test
+    kafka_enabled: bool | None = None          # D178 : défaut True en production, False en test (D172)
+    kafka_bootstrap_servers: str = DEFAULT_KAFKA_BOOTSTRAP_SERVERS
+    kafka_topic_prefix: str = DEFAULT_KAFKA_TOPIC_PREFIX
+    kafka_timeout_s: float = DEFAULT_KAFKA_TIMEOUT_S
+    kafka_compression: str = DEFAULT_KAFKA_COMPRESSION
+
+    @property
+    def use_kafka(self) -> bool:
+        return self.instance == INSTANCE_PRODUCTION and self.kafka_enabled is not False
 
     def validate(self) -> "EdgeMqttConfig":
         problems = []
@@ -85,6 +97,16 @@ class EdgeMqttConfig:
             if Path(self.output_root).resolve() == DEFAULT_OUTPUT_ROOT.resolve():
                 problems.append(f"sorties {DEFAULT_OUTPUT_ROOT} refusées à l'instance de test : ce sont celles de la "
                                 "production (D157, D172)")
+            if self.kafka_enabled is True:
+                problems.append("sortie Kafka interdite sur l'instance de test (D172, D178)")
+        if not self.kafka_bootstrap_servers.strip():
+            problems.append("kafka_bootstrap_servers vide")
+        if not self.kafka_topic_prefix.strip():
+            problems.append("kafka_topic_prefix vide")
+        if self.kafka_timeout_s <= 0:
+            problems.append("kafka_timeout_s doit être > 0")
+        if self.kafka_compression not in KAFKA_COMPRESSIONS:
+            problems.append(f"kafka_compression invalide : {self.kafka_compression!r}")
         if not self.host:
             problems.append("hôte vide")
         if not 1 <= self.port <= 65535:
@@ -123,8 +145,19 @@ class EdgeMqttConfig:
         """Configuration enregistrée dans le manifeste : sans mot de passe."""
         data = asdict(self)
         data.pop("password")
+        for key in ("kafka_enabled", "kafka_bootstrap_servers", "kafka_topic_prefix",
+                    "kafka_timeout_s", "kafka_compression"):
+            data.pop(key)
         data["password_set"] = self.password is not None
         data["output_root"] = str(self.output_root)
         data["protocol"] = "MQTTv311"
         data["manual_ack"] = True
+        enabled = self.use_kafka
+        data["kafka"] = {
+            "enabled": enabled,
+            "bootstrap_servers": self.kafka_bootstrap_servers if enabled else None,
+            "topic_prefix": self.kafka_topic_prefix if enabled else None,
+            "timeout_s": self.kafka_timeout_s if enabled else None,
+            "compression": self.kafka_compression if enabled else None,
+        }
         return data

@@ -33,8 +33,8 @@ test_config.__test__ = False
 
 
 class VersionTest(unittest.TestCase):
-    def test_edge_version_is_0_5_0(self):
-        self.assertEqual(EDGE_VERSION, "0.5.0")
+    def test_edge_version_is_0_6_0(self):
+        self.assertEqual(EDGE_VERSION, "0.6.0")
 
 
 class ProductionUnchangedTest(unittest.TestCase):
@@ -72,7 +72,9 @@ class TestInstanceConfigTest(unittest.TestCase):
         self.assertEqual(TEST_SUBSCRIPTION, "smart-hospital-test/v2/devices/+/vitals")
         self.assertEqual(TEST_OUTPUT_ROOT.parts[-2:], ("runs", "edge-test"))
         self.assertEqual((c.qos, c.clean_session), (1, False))      # même traitement MQTT que la production (D159)
+        self.assertFalse(c.use_kafka)                                # jamais de Kafka sur l'instance de test (D172)
         self.assertEqual(c.describe()["instance"], INSTANCE_TEST)
+        self.assertFalse(c.describe()["kafka"]["enabled"])
 
     def test_cli(self):
         c = config_from_args(build_parser().parse_args(["--instance", "test"]), env={})
@@ -88,6 +90,7 @@ class TestInstanceConfigTest(unittest.TestCase):
                  ({"client_id": PRODUCTION_CLIENT_ID}, "session persistante de la production"),
                  ({"output_root": DEFAULT_OUTPUT_ROOT}, "sorties"),
                  ({"output_root": PROJECT_ROOT / "runs" / ".." / "runs" / "edge"}, "sorties"),
+                 ({"kafka_enabled": True}, "Kafka"),
                  ({"qos": 0}, "QoS 1")]
         for values, pattern in cases:
             with self.subTest(values=values):
@@ -202,24 +205,31 @@ class ProductionSpeedBarrierTest(unittest.TestCase):
                 self.assertTrue(checker.check(TEST_TOPIC, fixtures.payload(m)).accepted)
 
 
-class NoKafkaTest(unittest.TestCase):
-    """Aucune sortie vers Kafka dans l'Edge 0.4.0 : aucun module n'importe de client Kafka (D172)."""
+class KafkaIsolationTest(unittest.TestCase):
+    """D172, D178 : confluent_kafka est cantonné à kafka_producer.py et jamais instancié en test."""
 
-    def test_no_kafka_client_is_imported(self):
+    def test_kafka_client_is_confined_to_kafka_producer(self):
         forbidden = ("kafka", "confluent_kafka", "aiokafka")
-        for path in sorted((PROJECT_ROOT / "edge").glob("*.py")):
-            tree = ast.parse(path.read_text(encoding="utf-8"))
-            for node in ast.walk(tree):
-                names = []
-                if isinstance(node, ast.Import):
-                    names = [a.name for a in node.names]
-                elif isinstance(node, ast.ImportFrom) and node.module:
-                    names = [node.module]
-                for name in names:
-                    with self.subTest(file=path.name, module=name):
-                        self.assertNotIn(name.split(".")[0], forbidden)
-        requirements = (PROJECT_ROOT / "edge" / "requirements.txt").read_text(encoding="utf-8").lower()
-        self.assertNotIn("kafka", requirements)
+        for folder in ("edge", "simulator", "evaluator"):
+            for path in sorted((PROJECT_ROOT / folder).glob("*.py")):
+                if folder == "edge" and path.name == "kafka_producer.py":
+                    continue
+                tree = ast.parse(path.read_text(encoding="utf-8"))
+                for node in ast.walk(tree):
+                    names = []
+                    if isinstance(node, ast.Import):
+                        names = [a.name for a in node.names]
+                    elif isinstance(node, ast.ImportFrom) and node.module:
+                        names = [node.module]
+                    for name in names:
+                        with self.subTest(file=f"{folder}/{path.name}", module=name):
+                            self.assertNotIn(name.split(".")[0], forbidden)
+
+    def test_test_instance_never_instantiates_kafka(self):
+        from edge.subscriber import EdgeSubscriber
+
+        sub = EdgeSubscriber(test_config())
+        self.assertIsNone(sub.kafka)
 
 
 if __name__ == "__main__":

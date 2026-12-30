@@ -35,6 +35,7 @@ from pathlib import Path
 
 from edge import EDGE_VERSION
 from edge.config import INSTANCE_PRODUCTION, INSTANCE_TEST, INSTANCES
+from edge.kafka_producer import KAFKA_COMPRESSIONS
 from edge.mqtt_config import ConfigError, EdgeMqttConfig, instance_defaults
 from edge.offline import EdgeFileReplay
 from edge.subscriber import COMPLETED, EdgeSubscriber
@@ -74,6 +75,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--late-threshold-ms", type=float, default=None,
                    help="seuil de late_message ; désactivé par défaut (D158)")
     p.add_argument("--max-messages", type=int, default=None, help="essais : arrêt après N réceptions traitées")
+    p.add_argument("--kafka-bootstrap-servers", default=d.kafka_bootstrap_servers,
+                   help="serveurs Kafka en production (défaut 127.0.0.1:9092, D76, D178)")
+    p.add_argument("--kafka-topic-prefix", default=d.kafka_topic_prefix,
+                   help="préfixe des topics Kafka (défaut smart-hospital.vitals, D179)")
+    p.add_argument("--kafka-timeout", type=float, default=d.kafka_timeout_s,
+                   help="délai maximal du flush Kafka par lot en secondes (défaut 10.0, D180)")
+    p.add_argument("--kafka-compression", choices=KAFKA_COMPRESSIONS, default=d.kafka_compression,
+                   help="compression du producteur Kafka (défaut none)")
+    p.add_argument("--no-kafka", action="store_true",
+                   help="désactive la publication Kafka sur l'instance de production (essais JSONL locaux)")
     p.add_argument("--log-level", default="INFO", choices=["DEBUG", "INFO", "WARNING", "ERROR"])
     return p
 
@@ -82,11 +93,15 @@ def config_from_args(args, env=None) -> EdgeMqttConfig:
     defaults = instance_defaults(args.instance)
     client_id = defaults["client_id"] if args.client_id is None else args.client_id
     output_root = defaults["output_root"] if args.output_root is None else args.output_root
+    kafka_enabled = False if args.no_kafka else defaults["kafka_enabled"]
     return EdgeMqttConfig.from_env(
         env, host=args.broker_host, port=args.broker_port, client_id=client_id, keepalive_s=args.keepalive,
         connect_timeout_s=args.connect_timeout, output_root=output_root, queue_max=args.queue_max,
         batch_max=args.batch_max, duplicate_window=args.duplicate_window, late_threshold_ms=args.late_threshold_ms,
-        max_messages=args.max_messages, instance=args.instance, subscription=defaults["subscription"])
+        max_messages=args.max_messages, instance=args.instance, subscription=defaults["subscription"],
+        kafka_enabled=kafka_enabled, kafka_bootstrap_servers=args.kafka_bootstrap_servers,
+        kafka_topic_prefix=args.kafka_topic_prefix, kafka_timeout_s=args.kafka_timeout,
+        kafka_compression=args.kafka_compression)
 
 
 def exit_code(subscriber: EdgeSubscriber) -> int:

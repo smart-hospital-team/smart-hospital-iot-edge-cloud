@@ -93,8 +93,13 @@ def reception_record(edge_run_id: str, reception, result: EdgeResult) -> dict:
     return record
 
 
+def encode_json(record: dict) -> bytes:
+    """Sérialise une enveloppe en JSON UTF-8 compact (partagé entre JSONL et Kafka, D180)."""
+    return json.dumps(record, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+
 def encode_line(record: dict) -> bytes:
-    return json.dumps(record, ensure_ascii=False, separators=(",", ":")).encode("utf-8") + b"\n"
+    return encode_json(record) + b"\n"
 
 
 class EdgeOutputs:

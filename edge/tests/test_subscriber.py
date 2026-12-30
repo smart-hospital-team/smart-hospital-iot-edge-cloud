@@ -58,6 +58,7 @@ class SubscriberTestCase(unittest.TestCase):
 
     def make(self, client_cls=FakeClient, **overrides):
         overrides.setdefault("connect_timeout_s", 2)
+        overrides.setdefault("kafka_enabled", False)
         config = EdgeMqttConfig(output_root=Path(self.tmp.name), **overrides)
         holder = {}
 
