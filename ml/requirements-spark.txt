@@ -1,0 +1,4 @@
+# Facultatif : tests de parité pandas/PySpark et de scoring Spark (ml/tests/test_parity_spark.py).
+# Demande Java 17 ou plus récent. Installation : .venv/Scripts/python -m pip install -r ml/requirements-spark.txt
+-r requirements.txt
+pyspark==4.3.0

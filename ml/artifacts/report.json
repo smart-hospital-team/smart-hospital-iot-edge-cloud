@@ -1,0 +1,891 @@
+{
+  "created_at": "2027-01-01T12:12:09+00:00",
+  "ml_version": "0.2.0",
+  "feature_spec_version": "2.0.0",
+  "rules": {
+    "version": "1.0.0",
+    "source": "NEWS2, Royal College of Physicians (2017), chart 1, paramètres HR, RESP et SpO2 (échelle 1)"
+  },
+  "source": {
+    "file": "data\\raw\\bidmc\\Numerics.csv",
+    "sha256": "0f68a409b9ed01ab9f606a8382d631f7737be9fecfd4366f6f2df40b9c0fd968"
+  },
+  "parameters": {
+    "seed": 42,
+    "alert_rate": 0.02,
+    "folds": 5,
+    "episodes_per_kind": 2,
+    "window_seconds": 30,
+    "slide_seconds": 10,
+    "baseline_seconds": 270,
+    "min_base_valid": 60,
+    "n_features": 36,
+    "n_estimators": 300,
+    "max_samples": 256,
+    "random_state": 42
+  },
+  "split": {
+    "train": [
+      "Patient_1",
+      "Patient_2",
+      "Patient_3",
+      "Patient_4",
+      "Patient_6",
+      "Patient_7",
+      "Patient_8",
+      "Patient_9",
+      "Patient_10",
+      "Patient_12",
+      "Patient_14",
+      "Patient_15",
+      "Patient_16",
+      "Patient_17",
+      "Patient_18",
+      "Patient_19",
+      "Patient_20",
+      "Patient_22",
+      "Patient_23",
+      "Patient_26",
+      "Patient_28",
+      "Patient_29",
+      "Patient_30",
+      "Patient_31",
+      "Patient_33",
+      "Patient_35",
+      "Patient_36",
+      "Patient_39",
+      "Patient_40",
+      "Patient_41",
+      "Patient_43",
+      "Patient_44",
+      "Patient_45",
+      "Patient_46",
+      "Patient_47",
+      "Patient_48",
+      "Patient_50",
+      "Patient_52"
+    ],
+    "test": [
+      "Patient_5",
+      "Patient_11",
+      "Patient_24",
+      "Patient_27",
+      "Patient_34",
+      "Patient_37",
+      "Patient_38",
+      "Patient_42",
+      "Patient_51",
+      "Patient_53"
+    ],
+    "atypical": [
+      "Patient_13",
+      "Patient_21",
+      "Patient_25",
+      "Patient_32",
+      "Patient_49"
+    ]
+  },
+  "sizes": {
+    "train_windows": 1512,
+    "test_windows": 1187,
+    "eligible_windows": 2100,
+    "windows": 2703
+  },
+  "anomaly_kinds": {
+    "tachycardia": {
+      "family": "physiological",
+      "catalog_id": "P-01",
+      "description": "HR et PULSE + 35 bpm"
+    },
+    "bradycardia": {
+      "family": "physiological",
+      "catalog_id": "P-01",
+      "description": "HR et PULSE - 30 bpm"
+    },
+    "desaturation": {
+      "family": "physiological",
+      "catalog_id": "P-02",
+      "description": "SpO2 - 8 points"
+    },
+    "tachypnea": {
+      "family": "physiological",
+      "catalog_id": "P-04",
+      "description": "RESP + 14 /min"
+    },
+    "apnea": {
+      "family": "physiological",
+      "catalog_id": "P-03",
+      "description": "RESP = 0 pendant 60 s"
+    },
+    "freeze": {
+      "family": "technical",
+      "catalog_id": "Q-03",
+      "description": "les 4 signaux figés pendant 60 s"
+    },
+    "spike": {
+      "family": "technical",
+      "catalog_id": "Q-04",
+      "description": "HR + 30 bpm pendant 3 s"
+    }
+  },
+  "results": {
+    "isolation_forest": {
+      "threshold": 0.568821224881566,
+      "test": {
+        "n_windows_negative": 400,
+        "n_windows_positive": 787,
+        "alert_rate_clean": 0.0075,
+        "precision": 0.9884169884169884,
+        "recall": 0.3252858958068615,
+        "f1": 0.48948374760994273,
+        "tp": 256,
+        "fp": 3,
+        "fn": 531,
+        "roc_auc": 0.8958386277001271,
+        "average_precision": 0.9464487847520284,
+        "by_kind": {
+          "apnea": {
+            "n_windows_positive": 122,
+            "precision": 0.8636363636363636,
+            "recall": 0.1557377049180328,
+            "f1": 0.2638888888888889,
+            "tp": 19,
+            "fp": 3,
+            "fn": 103,
+            "roc_auc": 0.9526639344262295,
+            "average_precision": 0.7947270777199521,
+            "episode_recall": 0.35,
+            "n_episodes": 20
+          },
+          "bradycardia": {
+            "n_windows_positive": 122,
+            "precision": 0.958904109589041,
+            "recall": 0.5737704918032787,
+            "f1": 0.717948717948718,
+            "tp": 70,
+            "fp": 3,
+            "fn": 52,
+            "roc_auc": 0.9924590163934427,
+            "average_precision": 0.9500071316674793,
+            "episode_recall": 1.0,
+            "n_episodes": 20
+          },
+          "desaturation": {
+            "n_windows_positive": 121,
+            "precision": 0.8928571428571429,
+            "recall": 0.2066115702479339,
+            "f1": 0.3355704697986577,
+            "tp": 25,
+            "fp": 3,
+            "fn": 96,
+            "roc_auc": 0.9392561983471075,
+            "average_precision": 0.7905333946781308,
+            "episode_recall": 0.4,
+            "n_episodes": 20
+          },
+          "freeze": {
+            "n_windows_positive": 123,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "tp": 0,
+            "fp": 3,
+            "fn": 123,
+            "roc_auc": 0.5291869918699188,
+            "average_precision": 0.231668794869109,
+            "episode_recall": 0.0,
+            "n_episodes": 20
+          },
+          "spike": {
+            "n_windows_positive": 55,
+            "precision": 0.4,
+            "recall": 0.03636363636363636,
+            "f1": 0.06666666666666667,
+            "tp": 2,
+            "fp": 3,
+            "fn": 53,
+            "roc_auc": 0.938590909090909,
+            "average_precision": 0.5347976882001018,
+            "episode_recall": 0.1,
+            "n_episodes": 20
+          },
+          "tachycardia": {
+            "n_windows_positive": 120,
+            "precision": 0.975609756097561,
+            "recall": 1.0,
+            "f1": 0.9876543209876543,
+            "tp": 120,
+            "fp": 3,
+            "fn": 0,
+            "roc_auc": 0.9989166666666667,
+            "average_precision": 0.9959672041563922,
+            "episode_recall": 1.0,
+            "n_episodes": 20
+          },
+          "tachypnea": {
+            "n_windows_positive": 124,
+            "precision": 0.8695652173913043,
+            "recall": 0.16129032258064516,
+            "f1": 0.272108843537415,
+            "tp": 20,
+            "fp": 3,
+            "fn": 104,
+            "roc_auc": 0.9474798387096774,
+            "average_precision": 0.7959804346027286,
+            "episode_recall": 0.3,
+            "n_episodes": 20
+          }
+        }
+      }
+    },
+    "robust_z": {
+      "threshold": 25.741206775348267,
+      "test": {
+        "n_windows_negative": 400,
+        "n_windows_positive": 787,
+        "alert_rate_clean": 0.0075,
+        "precision": 0.9902912621359223,
+        "recall": 0.38881829733163914,
+        "f1": 0.5583941605839416,
+        "tp": 306,
+        "fp": 3,
+        "fn": 481,
+        "roc_auc": 0.8953033672172808,
+        "average_precision": 0.9537592716424572,
+        "by_kind": {
+          "apnea": {
+            "n_windows_positive": 122,
+            "precision": 0.8695652173913043,
+            "recall": 0.16393442622950818,
+            "f1": 0.2758620689655172,
+            "tp": 20,
+            "fp": 3,
+            "fn": 102,
+            "roc_auc": 0.9730122950819672,
+            "average_precision": 0.8926263531948082,
+            "episode_recall": 0.25,
+            "n_episodes": 20
+          },
+          "bradycardia": {
+            "n_windows_positive": 122,
+            "precision": 0.953125,
+            "recall": 0.5,
+            "f1": 0.6559139784946236,
+            "tp": 61,
+            "fp": 3,
+            "fn": 61,
+            "roc_auc": 0.9926434426229508,
+            "average_precision": 0.9681711613801718,
+            "episode_recall": 0.9,
+            "n_episodes": 20
+          },
+          "desaturation": {
+            "n_windows_positive": 121,
+            "precision": 0.975,
+            "recall": 0.9669421487603306,
+            "f1": 0.970954356846473,
+            "tp": 117,
+            "fp": 3,
+            "fn": 4,
+            "roc_auc": 0.9996487603305785,
+            "average_precision": 0.9988542015133858,
+            "episode_recall": 1.0,
+            "n_episodes": 20
+          },
+          "freeze": {
+            "n_windows_positive": 123,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "tp": 0,
+            "fp": 3,
+            "fn": 123,
+            "roc_auc": 0.416920731707317,
+            "average_precision": 0.1925971786496049,
+            "episode_recall": 0.0,
+            "n_episodes": 20
+          },
+          "spike": {
+            "n_windows_positive": 55,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "tp": 0,
+            "fp": 3,
+            "fn": 55,
+            "roc_auc": 0.9778409090909091,
+            "average_precision": 0.6971365525914923,
+            "episode_recall": 0.0,
+            "n_episodes": 20
+          },
+          "tachycardia": {
+            "n_windows_positive": 120,
+            "precision": 0.9724770642201835,
+            "recall": 0.8833333333333333,
+            "f1": 0.925764192139738,
+            "tp": 106,
+            "fp": 3,
+            "fn": 14,
+            "roc_auc": 0.99825,
+            "average_precision": 0.9940327986185729,
+            "episode_recall": 1.0,
+            "n_episodes": 20
+          },
+          "tachypnea": {
+            "n_windows_positive": 124,
+            "precision": 0.4,
+            "recall": 0.016129032258064516,
+            "f1": 0.031007751937984496,
+            "tp": 2,
+            "fp": 3,
+            "fn": 122,
+            "roc_auc": 0.959546370967742,
+            "average_precision": 0.78869946187526,
+            "episode_recall": 0.05,
+            "n_episodes": 20
+          }
+        }
+      }
+    },
+    "news2_rules": {
+      "threshold": null,
+      "test": {
+        "n_windows_negative": 400,
+        "n_windows_positive": 787,
+        "alert_rate_clean": 0.0025,
+        "precision": 0.9969512195121951,
+        "recall": 0.4155019059720457,
+        "f1": 0.5865470852017937,
+        "tp": 327,
+        "fp": 1,
+        "fn": 460,
+        "roc_auc": 0.706500952986023,
+        "average_precision": 0.8017667241178406,
+        "by_kind": {
+          "apnea": {
+            "n_windows_positive": 122,
+            "precision": 0.9912280701754386,
+            "recall": 0.9262295081967213,
+            "f1": 0.9576271186440678,
+            "tp": 113,
+            "fp": 1,
+            "fn": 9,
+            "roc_auc": 0.9618647540983607,
+            "average_precision": 0.9353460672597265,
+            "episode_recall": 1.0,
+            "n_episodes": 20
+          },
+          "bradycardia": {
+            "n_windows_positive": 122,
+            "precision": 0.5,
+            "recall": 0.00819672131147541,
+            "f1": 0.016129032258064516,
+            "tp": 1,
+            "fp": 1,
+            "fn": 121,
+            "roc_auc": 0.5028483606557377,
+            "average_precision": 0.23589912693926263,
+            "episode_recall": 0.05,
+            "n_episodes": 20
+          },
+          "desaturation": {
+            "n_windows_positive": 121,
+            "precision": 0.9866666666666667,
+            "recall": 0.6115702479338843,
+            "f1": 0.7551020408163266,
+            "tp": 74,
+            "fp": 1,
+            "fn": 47,
+            "roc_auc": 0.8045351239669422,
+            "average_precision": 0.6936271103990526,
+            "episode_recall": 0.75,
+            "n_episodes": 20
+          },
+          "freeze": {
+            "n_windows_positive": 123,
+            "precision": 0.8333333333333334,
+            "recall": 0.04065040650406504,
+            "f1": 0.07751937984496124,
+            "tp": 5,
+            "fp": 1,
+            "fn": 118,
+            "roc_auc": 0.5190752032520325,
+            "average_precision": 0.2594967536673455,
+            "episode_recall": 0.05,
+            "n_episodes": 20
+          },
+          "spike": {
+            "n_windows_positive": 55,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "tp": 0,
+            "fp": 1,
+            "fn": 55,
+            "roc_auc": 0.49875,
+            "average_precision": 0.12087912087912088,
+            "episode_recall": 0.0,
+            "n_episodes": 20
+          },
+          "tachycardia": {
+            "n_windows_positive": 120,
+            "precision": 0.9523809523809523,
+            "recall": 0.16666666666666666,
+            "f1": 0.2836879432624113,
+            "tp": 20,
+            "fp": 1,
+            "fn": 100,
+            "roc_auc": 0.5820833333333334,
+            "average_precision": 0.351037851037851,
+            "episode_recall": 0.35,
+            "n_episodes": 20
+          },
+          "tachypnea": {
+            "n_windows_positive": 124,
+            "precision": 0.991304347826087,
+            "recall": 0.9193548387096774,
+            "f1": 0.9539748953974895,
+            "tp": 114,
+            "fp": 1,
+            "fn": 10,
+            "roc_auc": 0.9584274193548388,
+            "average_precision": 0.930444418273503,
+            "episode_recall": 1.0,
+            "n_episodes": 20
+          }
+        }
+      }
+    },
+    "model_or_rules": {
+      "threshold": null,
+      "test": {
+        "n_windows_negative": 400,
+        "n_windows_positive": 787,
+        "alert_rate_clean": 0.01,
+        "precision": 0.9921875,
+        "recall": 0.6454891994917408,
+        "f1": 0.7821401077752117,
+        "tp": 508,
+        "fp": 4,
+        "fn": 279,
+        "roc_auc": 0.8177445997458704,
+        "average_precision": 0.8754926504197849,
+        "by_kind": {
+          "apnea": {
+            "n_windows_positive": 122,
+            "precision": 0.9661016949152542,
+            "recall": 0.9344262295081968,
+            "f1": 0.95,
+            "tp": 114,
+            "fp": 4,
+            "fn": 8,
+            "roc_auc": 0.9622131147540983,
+            "average_precision": 0.9180764345992235,
+            "episode_recall": 1.0,
+            "n_episodes": 20
+          },
+          "bradycardia": {
+            "n_windows_positive": 122,
+            "precision": 0.9459459459459459,
+            "recall": 0.5737704918032787,
+            "f1": 0.7142857142857142,
+            "tp": 70,
+            "fp": 4,
+            "fn": 52,
+            "roc_auc": 0.7818852459016393,
+            "average_precision": 0.6423727288622709,
+            "episode_recall": 1.0,
+            "n_episodes": 20
+          },
+          "desaturation": {
+            "n_windows_positive": 121,
+            "precision": 0.9540229885057471,
+            "recall": 0.6859504132231405,
+            "f1": 0.7980769230769231,
+            "tp": 83,
+            "fp": 4,
+            "fn": 38,
+            "roc_auc": 0.8379752066115703,
+            "average_precision": 0.7273491234586067,
+            "episode_recall": 0.85,
+            "n_episodes": 20
+          },
+          "freeze": {
+            "n_windows_positive": 123,
+            "precision": 0.5555555555555556,
+            "recall": 0.04065040650406504,
+            "f1": 0.07575757575757576,
+            "tp": 5,
+            "fp": 4,
+            "fn": 118,
+            "roc_auc": 0.5153252032520325,
+            "average_precision": 0.24820497408288295,
+            "episode_recall": 0.05,
+            "n_episodes": 20
+          },
+          "spike": {
+            "n_windows_positive": 55,
+            "precision": 0.3333333333333333,
+            "recall": 0.03636363636363636,
+            "f1": 0.06557377049180327,
+            "tp": 2,
+            "fp": 4,
+            "fn": 53,
+            "roc_auc": 0.5131818181818182,
+            "average_precision": 0.1286047286047286,
+            "episode_recall": 0.1,
+            "n_episodes": 20
+          },
+          "tachycardia": {
+            "n_windows_positive": 120,
+            "precision": 0.967741935483871,
+            "recall": 1.0,
+            "f1": 0.9836065573770492,
+            "tp": 120,
+            "fp": 4,
+            "fn": 0,
+            "roc_auc": 0.995,
+            "average_precision": 0.967741935483871,
+            "episode_recall": 1.0,
+            "n_episodes": 20
+          },
+          "tachypnea": {
+            "n_windows_positive": 124,
+            "precision": 0.9661016949152542,
+            "recall": 0.9193548387096774,
+            "f1": 0.9421487603305785,
+            "tp": 114,
+            "fp": 4,
+            "fn": 10,
+            "roc_auc": 0.9546774193548387,
+            "average_precision": 0.9072742373716083,
+            "episode_recall": 1.0,
+            "n_episodes": 20
+          }
+        }
+      }
+    }
+  },
+  "natural_check": {
+    "patient_id": "Patient_13",
+    "condition": "resp_rpm == 0 sur au moins 15 s de la fenêtre",
+    "n_windows_in_episode": 18,
+    "flagged_in_episode": 0.0,
+    "n_windows_outside": 11,
+    "flagged_outside": 0.0
+  },
+  "atypical_recordings": {
+    "isolation_forest": {
+      "Patient_13": {
+        "reason": "RESP nulle (220 s) ou absente (146 s) sur 481 s ; capteur défaillant probable (§ 7.3)",
+        "n_windows": 29,
+        "flagged": 0.0
+      },
+      "Patient_21": {
+        "reason": "HR au-dessus de 120 bpm pendant 446 s sur 481 (§ 7.5)",
+        "n_windows": 40,
+        "flagged": 0.0
+      },
+      "Patient_25": {
+        "reason": "HR au-dessus de 120 bpm pendant 455 s sur 481 (§ 7.5)",
+        "n_windows": 39,
+        "flagged": 0.0
+      },
+      "Patient_32": {
+        "reason": "SpO2 entre 83 et 87 % pendant 481 s sur 481 (§ 7.4)",
+        "n_windows": 40,
+        "flagged": 0.0
+      },
+      "Patient_49": {
+        "reason": "SpO2 entre 84 et 88 % pendant 481 s sur 481 (§ 7.4)",
+        "n_windows": 40,
+        "flagged": 0.0
+      }
+    },
+    "robust_z": {
+      "Patient_13": {
+        "reason": "RESP nulle (220 s) ou absente (146 s) sur 481 s ; capteur défaillant probable (§ 7.3)",
+        "n_windows": 29,
+        "flagged": 0.0
+      },
+      "Patient_21": {
+        "reason": "HR au-dessus de 120 bpm pendant 446 s sur 481 (§ 7.5)",
+        "n_windows": 40,
+        "flagged": 0.0
+      },
+      "Patient_25": {
+        "reason": "HR au-dessus de 120 bpm pendant 455 s sur 481 (§ 7.5)",
+        "n_windows": 39,
+        "flagged": 0.0
+      },
+      "Patient_32": {
+        "reason": "SpO2 entre 83 et 87 % pendant 481 s sur 481 (§ 7.4)",
+        "n_windows": 40,
+        "flagged": 0.025
+      },
+      "Patient_49": {
+        "reason": "SpO2 entre 84 et 88 % pendant 481 s sur 481 (§ 7.4)",
+        "n_windows": 40,
+        "flagged": 0.0
+      }
+    },
+    "news2_rules": {
+      "Patient_13": {
+        "reason": "RESP nulle (220 s) ou absente (146 s) sur 481 s ; capteur défaillant probable (§ 7.3)",
+        "n_windows": 29,
+        "flagged": 0.7586206896551724
+      },
+      "Patient_21": {
+        "reason": "HR au-dessus de 120 bpm pendant 446 s sur 481 (§ 7.5)",
+        "n_windows": 40,
+        "flagged": 0.0
+      },
+      "Patient_25": {
+        "reason": "HR au-dessus de 120 bpm pendant 455 s sur 481 (§ 7.5)",
+        "n_windows": 39,
+        "flagged": 0.0
+      },
+      "Patient_32": {
+        "reason": "SpO2 entre 83 et 87 % pendant 481 s sur 481 (§ 7.4)",
+        "n_windows": 40,
+        "flagged": 1.0
+      },
+      "Patient_49": {
+        "reason": "SpO2 entre 84 et 88 % pendant 481 s sur 481 (§ 7.4)",
+        "n_windows": 40,
+        "flagged": 1.0
+      }
+    },
+    "model_or_rules": {
+      "Patient_13": {
+        "reason": "RESP nulle (220 s) ou absente (146 s) sur 481 s ; capteur défaillant probable (§ 7.3)",
+        "n_windows": 29,
+        "flagged": 0.7586206896551724
+      },
+      "Patient_21": {
+        "reason": "HR au-dessus de 120 bpm pendant 446 s sur 481 (§ 7.5)",
+        "n_windows": 40,
+        "flagged": 0.0
+      },
+      "Patient_25": {
+        "reason": "HR au-dessus de 120 bpm pendant 455 s sur 481 (§ 7.5)",
+        "n_windows": 39,
+        "flagged": 0.0
+      },
+      "Patient_32": {
+        "reason": "SpO2 entre 83 et 87 % pendant 481 s sur 481 (§ 7.4)",
+        "n_windows": 40,
+        "flagged": 1.0
+      },
+      "Patient_49": {
+        "reason": "SpO2 entre 84 et 88 % pendant 481 s sur 481 (§ 7.4)",
+        "n_windows": 40,
+        "flagged": 1.0
+      }
+    }
+  },
+  "test_alert_rate_by_patient": {
+    "Patient_38": 0.075,
+    "Patient_11": 0.0,
+    "Patient_24": 0.0,
+    "Patient_27": 0.0,
+    "Patient_34": 0.0,
+    "Patient_37": 0.0,
+    "Patient_42": 0.0,
+    "Patient_5": 0.0,
+    "Patient_51": 0.0,
+    "Patient_53": 0.0
+  },
+  "stability": {
+    "seeds": [
+      42,
+      43,
+      44,
+      45,
+      46
+    ],
+    "isolation_forest": {
+      "alert_rate_clean": {
+        "mean": 0.014499999999999999,
+        "std": 0.011510864433221336,
+        "min": 0.0,
+        "max": 0.03
+      },
+      "precision": {
+        "mean": 0.9791727593855253,
+        "std": 0.016214042596450023,
+        "min": 0.9574468085106383,
+        "max": 1.0
+      },
+      "recall": {
+        "mean": 0.3254209182122748,
+        "std": 0.03706004438264944,
+        "min": 0.2614213197969543,
+        "max": 0.35038363171355497
+      },
+      "f1": {
+        "mean": 0.4872802785814514,
+        "std": 0.041904747257242664,
+        "min": 0.41448692152917505,
+        "max": 0.5160075329566854
+      },
+      "roc_auc": {
+        "mean": 0.9005248901250125,
+        "std": 0.01960805382882902,
+        "min": 0.885843989769821,
+        "max": 0.9349603426395939
+      },
+      "episode_recall": {
+        "mean": 0.608,
+        "std": 0.03962322551231789,
+        "min": 0.5599999999999999,
+        "max": 0.6699999999999999
+      },
+      "atypical_flagged": {
+        "mean": 0.027586206896551724,
+        "std": 0.01888698474155745,
+        "min": 0.0,
+        "max": 0.04827586206896552
+      }
+    },
+    "robust_z": {
+      "alert_rate_clean": {
+        "mean": 0.03,
+        "std": 0.024685522072664376,
+        "min": 0.0,
+        "max": 0.055
+      },
+      "precision": {
+        "mean": 0.9377844191176369,
+        "std": 0.09232262752908878,
+        "min": 0.7755102040816326,
+        "max": 1.0
+      },
+      "recall": {
+        "mean": 0.4243244759987167,
+        "std": 0.1970265951586101,
+        "min": 0.09693877551020408,
+        "max": 0.5895140664961637
+      },
+      "f1": {
+        "mean": 0.5652327515089803,
+        "std": 0.22871601374729408,
+        "min": 0.17233560090702948,
+        "max": 0.7305863708399367
+      },
+      "roc_auc": {
+        "mean": 0.8811236354083514,
+        "std": 0.04487604405261133,
+        "min": 0.804705038265306,
+        "max": 0.9238166243654822
+      },
+      "episode_recall": {
+        "mean": 0.7040000000000001,
+        "std": 0.1715517414659496,
+        "min": 0.43,
+        "max": 0.8300000000000001
+      },
+      "atypical_flagged": {
+        "mean": 0.012275862068965518,
+        "std": 0.0041007670173757345,
+        "min": 0.005,
+        "max": 0.015000000000000003
+      }
+    },
+    "news2_rules": {
+      "alert_rate_clean": {
+        "mean": 0.006500000000000001,
+        "std": 0.00945383520059452,
+        "min": 0.0,
+        "max": 0.0225
+      },
+      "precision": {
+        "mean": 0.9930631034581101,
+        "std": 0.009743559466699636,
+        "min": 0.9767441860465116,
+        "max": 1.0
+      },
+      "recall": {
+        "mean": 0.4427684017054151,
+        "std": 0.02662766812098487,
+        "min": 0.4155019059720457,
+        "max": 0.48214285714285715
+      },
+      "f1": {
+        "mean": 0.6119672849645881,
+        "std": 0.023533057944595735,
+        "min": 0.5865470852017937,
+        "max": 0.645602049530316
+      },
+      "roc_auc": {
+        "mean": 0.7181342008527075,
+        "std": 0.009321265781156694,
+        "min": 0.706500952986023,
+        "max": 0.7298214285714286
+      },
+      "episode_recall": {
+        "mean": 0.624,
+        "std": 0.02966479394838265,
+        "min": 0.5900000000000001,
+        "max": 0.67
+      },
+      "atypical_flagged": {
+        "mean": 0.5517241379310345,
+        "std": 0.0,
+        "min": 0.5517241379310345,
+        "max": 0.5517241379310345
+      }
+    },
+    "model_or_rules": {
+      "alert_rate_clean": {
+        "mean": 0.0185,
+        "std": 0.013181426326464065,
+        "min": 0.0,
+        "max": 0.03
+      },
+      "precision": {
+        "mean": 0.9864627544236448,
+        "std": 0.009466488761931565,
+        "min": 0.9777365491651205,
+        "max": 1.0
+      },
+      "recall": {
+        "mean": 0.665551284266249,
+        "std": 0.0358875431367895,
+        "min": 0.616751269035533,
+        "max": 0.7091836734693877
+      },
+      "f1": {
+        "mean": 0.7942366767773079,
+        "std": 0.023095898447840955,
+        "min": 0.7629513343799058,
+        "max": 0.8224852071005916
+      },
+      "roc_auc": {
+        "mean": 0.8235256421331245,
+        "std": 0.012332429175029993,
+        "min": 0.8083756345177665,
+        "max": 0.8395918367346938
+      },
+      "episode_recall": {
+        "mean": 0.968,
+        "std": 0.014832396974191338,
+        "min": 0.95,
+        "max": 0.99
+      },
+      "atypical_flagged": {
+        "mean": 0.5586206896551724,
+        "std": 0.004876598490941717,
+        "min": 0.5517241379310345,
+        "max": 0.5655172413793104
+      }
+    }
+  },
+  "libraries": {
+    "scikit-learn": "1.10.0",
+    "pandas": "2.3.3",
+    "numpy": "2.3.5",
+    "joblib": "1.6.0",
+    "mlflow": "3.19.0"
+  }
+}
