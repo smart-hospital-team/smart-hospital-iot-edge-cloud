@@ -13,6 +13,14 @@ runs/
 !.env.sample
 !.env.template
 
+# Sorties d'entraînement du modèle (python -m ml.train) : le modèle exporté (ml/artifacts/model/) et le rapport
+# (report.md, report.json) sont versionnés. Le suivi MLflow local (base, runs) et le dossier de construction
+# intermédiaire restent propres à chaque machine.
+ml/artifacts/mlflow.db
+ml/artifacts/build/
+mlruns/
+mlartifacts/
+
 # Python : environnements virtuels
 .venv/
 venv/

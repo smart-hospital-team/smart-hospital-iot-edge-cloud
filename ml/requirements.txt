@@ -1,0 +1,9 @@
+# Modèle de détection d'anomalies : entraînement local et tests (ml/README.md).
+# Installation : .venv/Scripts/python -m pip install -r ml/requirements.txt
+# Versions figées : le modèle exporté les reprend dans son propre requirements.txt (docs/ml_features.md, § 7).
+# À aligner sur le Databricks Runtime utilisé, puis réentraîner (python -m ml.train).
+pandas==2.3.3
+numpy==2.3.5
+scikit-learn==1.10.0
+joblib==1.6.0
+mlflow==3.19.0

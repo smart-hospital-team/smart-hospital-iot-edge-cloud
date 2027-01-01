@@ -1,0 +1,62 @@
+flavors:
+  python_function:
+    artifacts:
+      config:
+        path: artifacts/config.json
+        uri: D:\ABDO\ENSA\S5\Ecosystem Cloud et IOT\Smart_Hopital\smart-hospital-iot-edge-cloud\ml\artifacts\build\config.json
+      estimator:
+        path: artifacts/estimator.joblib
+        uri: D:\ABDO\ENSA\S5\Ecosystem Cloud et IOT\Smart_Hopital\smart-hospital-iot-edge-cloud\ml\artifacts\build\estimator.joblib
+    cloudpickle_version: 3.1.3
+    code: null
+    env:
+      conda: conda.yaml
+      virtualenv: python_env.yaml
+    loader_module: mlflow.pyfunc.loaders.code_model
+    model_code_path: D:\ABDO\ENSA\S5\Ecosystem Cloud et IOT\Smart_Hopital\smart-hospital-iot-edge-cloud\ml\pyfunc_model.py
+    python_version: 3.12.6
+    streamable: false
+is_signature_from_type_hint: false
+mlflow_version: 3.19.0
+model_id: null
+model_size_bytes: 4099742
+model_uuid: f033fc8a8d694b5e9772d4bc9a01f578
+prompts: null
+saved_input_example_info:
+  artifact_path: input_example.json
+  pandas_orient: split
+  serving_input_path: serving_input_example.json
+  type: dataframe
+signature:
+  inputs: '[{"type": "double", "name": "hr_mean", "required": true}, {"type": "double",
+    "name": "hr_std", "required": true}, {"type": "double", "name": "hr_min", "required":
+    true}, {"type": "double", "name": "hr_max", "required": true}, {"type": "double",
+    "name": "hr_slope", "required": true}, {"type": "double", "name": "pulse_mean",
+    "required": true}, {"type": "double", "name": "pulse_std", "required": true},
+    {"type": "double", "name": "pulse_min", "required": true}, {"type": "double",
+    "name": "pulse_max", "required": true}, {"type": "double", "name": "pulse_slope",
+    "required": true}, {"type": "double", "name": "resp_mean", "required": true},
+    {"type": "double", "name": "resp_std", "required": true}, {"type": "double", "name":
+    "resp_min", "required": true}, {"type": "double", "name": "resp_max", "required":
+    true}, {"type": "double", "name": "resp_slope", "required": true}, {"type": "double",
+    "name": "spo2_mean", "required": true}, {"type": "double", "name": "spo2_std",
+    "required": true}, {"type": "double", "name": "spo2_min", "required": true}, {"type":
+    "double", "name": "spo2_max", "required": true}, {"type": "double", "name": "spo2_slope",
+    "required": true}, {"type": "double", "name": "hr_dev_mean", "required": true},
+    {"type": "double", "name": "hr_dev_min", "required": true}, {"type": "double",
+    "name": "hr_dev_max", "required": true}, {"type": "double", "name": "hr_dev_std",
+    "required": true}, {"type": "double", "name": "pulse_dev_mean", "required": true},
+    {"type": "double", "name": "pulse_dev_min", "required": true}, {"type": "double",
+    "name": "pulse_dev_max", "required": true}, {"type": "double", "name": "pulse_dev_std",
+    "required": true}, {"type": "double", "name": "resp_dev_mean", "required": true},
+    {"type": "double", "name": "resp_dev_min", "required": true}, {"type": "double",
+    "name": "resp_dev_max", "required": true}, {"type": "double", "name": "resp_dev_std",
+    "required": true}, {"type": "double", "name": "spo2_dev_mean", "required": true},
+    {"type": "double", "name": "spo2_dev_min", "required": true}, {"type": "double",
+    "name": "spo2_dev_max", "required": true}, {"type": "double", "name": "spo2_dev_std",
+    "required": true}]'
+  outputs: '[{"type": "double", "name": "anomaly_score", "required": true}, {"type":
+    "boolean", "name": "is_anomaly", "required": true}]'
+  params: null
+type_hint_from_example: false
+utc_time_created: '2027-01-01 12:14:09.759758'
